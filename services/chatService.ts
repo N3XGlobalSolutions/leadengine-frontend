@@ -8,13 +8,18 @@ export const chatService = {
         tenant_id: string;
         conversation_id?: string | null;
         user_identifier?: string;
+        selected_product_id?: string; // productId of the product card the visitor tapped
     }, apiKey?: string): Promise<ChatResponse> => {
         const headers: any = {};
         if (apiKey) {
             headers['X-API-Key'] = apiKey;
         }
 
-        const res = await api.post<ChatResponse>('/chat', payload, { headers });
+        // Only send selected_product_id when a product card was tapped
+        const { selected_product_id, ...rest } = payload;
+        const body = selected_product_id ? { ...rest, selected_product_id } : rest;
+
+        const res = await api.post<ChatResponse>('/chat', body, { headers });
         return res.data;
     },
 

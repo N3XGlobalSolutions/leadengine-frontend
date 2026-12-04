@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
     Search, Filter, User, MessageSquare, Phone, Mail, Calendar,
     ArrowRight, X, Layout, ChevronRight, CheckCircle, Clock, AlertTriangle, RefreshCw,
-    CalendarCheck, PhoneCall, Video
+    CalendarCheck, PhoneCall, Video, Package
 } from 'lucide-react';
 import { useAdminTheme } from '../../contexts/AdminThemeContext';
 import { AdminLayout } from '../../components/admin/AdminLayout';
@@ -10,6 +10,7 @@ import { getClients, getTenantLeads, updateLeadStatus, exportLeads } from '../..
 import { Client, DashboardLead } from '../../types/admin';
 import { exportLeadsToCSV } from '../../utils/csvExport';
 import { getCallBooking, formatBookingDateTime, formatSlotTime } from '../../utils/bookingFormat';
+import { getChosenProduct, PRODUCT_METADATA_KEYS } from '../../utils/chosenProduct';
 import type { CallBooking } from '../../services/bookingService';
 import ConversationViewer from '../../components/admin/ConversationViewer';
 import { PriorityBadge } from '../../components/admin/PriorityBadge';
@@ -60,6 +61,25 @@ const CallBookingPill = ({ lead, isDark }: { lead: unknown; isDark: boolean }) =
         >
             <CalendarCheck size={12} className="shrink-0" aria-hidden="true" />
             <span className="truncate whitespace-nowrap">Call · {when}</span>
+        </div>
+    );
+};
+
+/** Compact pill shown under the lead's name in the table when the visitor chose a product in the chat. */
+const ChosenProductPill = ({ lead, isDark }: { lead: unknown; isDark: boolean }) => {
+    const product = getChosenProduct(lead);
+    if (!product) return null;
+    return (
+        <div
+            className={`mt-1 flex w-fit max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-4 ${
+                isDark
+                    ? 'bg-violet-500/10 border-violet-500/30 text-violet-300'
+                    : 'bg-violet-50 border-violet-200 text-violet-700'
+            }`}
+            title={`Chosen product: ${product.title}`}
+        >
+            <Package size={12} className="shrink-0" aria-hidden="true" />
+            <span className="max-w-[160px] truncate whitespace-nowrap">{product.title}</span>
         </div>
     );
 };
@@ -465,6 +485,7 @@ export const AdminLeadsPage = () => {
                                                 <td className="px-3 sm:px-6 py-4 font-medium">
                                                     <div className={`text-sm sm:text-base ${textMain}`}>{lead.name}</div>
                                                     <CallBookingPill lead={lead} isDark={isDark} />
+                                                    <ChosenProductPill lead={lead} isDark={isDark} />
                                                 </td>
                                                 <td className="px-3 sm:px-6 py-4">
                                                     <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-xs font-medium capitalize 
@@ -765,7 +786,10 @@ export const AdminLeadsPage = () => {
                                                                             : String(value || '—');
                                                                 }
 
-                                                                displayValue = cleanDisplayValue(displayValue);
+                                                                // product titles are shown verbatim (clean-up would strip e.g. apostrophes)
+                                                                if (!PRODUCT_METADATA_KEYS.has(key)) {
+                                                                    displayValue = cleanDisplayValue(displayValue);
+                                                                }
 
                                                                 return (
                                                                     <div

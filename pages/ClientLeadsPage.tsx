@@ -3,12 +3,13 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Search, User, MessageSquare, Phone, Mail, Calendar,
     ArrowLeft, X, Layout, ChevronRight, CheckCircle, Clock, Filter, RefreshCw,
-    CalendarCheck, PhoneCall, Video
+    CalendarCheck, PhoneCall, Video, Package
 } from 'lucide-react';
 import { getTenantLeads, getClientById, updateLeadStatus, exportLeads } from '../services/adminService';
 import { DashboardLead, Client } from '../types/admin';
 import { exportLeadsToCSV } from '../utils/csvExport';
 import { getCallBooking, formatBookingDateTime, formatSlotTime } from '../utils/bookingFormat';
+import { getChosenProduct, PRODUCT_METADATA_KEYS } from '../utils/chosenProduct';
 import type { CallBooking } from '../services/bookingService';
 import ConversationViewer from '../components/admin/ConversationViewer';
 import { PriorityBadge } from '../components/admin/PriorityBadge';
@@ -54,6 +55,21 @@ const CallBookingPill = ({ lead }: { lead: unknown }) => {
         >
             <CalendarCheck size={12} className="shrink-0" aria-hidden="true" />
             <span className="truncate whitespace-nowrap">Call · {when}</span>
+        </div>
+    );
+};
+
+/** Compact pill shown under the lead's name in the table when the visitor chose a product in the chat. */
+const ChosenProductPill = ({ lead }: { lead: unknown }) => {
+    const product = getChosenProduct(lead);
+    if (!product) return null;
+    return (
+        <div
+            className="mt-1 flex w-fit max-w-full items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium leading-4 text-violet-700 ring-1 ring-inset ring-violet-200"
+            title={`Chosen product: ${product.title}`}
+        >
+            <Package size={12} className="shrink-0" aria-hidden="true" />
+            <span className="max-w-[160px] truncate whitespace-nowrap">{product.title}</span>
         </div>
     );
 };
@@ -372,6 +388,7 @@ export const ClientLeadsPage = () => {
                                                 <td className="px-3 sm:px-6 py-4 font-medium">
                                                     <div className="text-gray-900">{lead.name}</div>
                                                     <CallBookingPill lead={lead} />
+                                                    <ChosenProductPill lead={lead} />
                                                 </td>
                                                 <td className="px-3 sm:px-6 py-4">
                                                     <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-xs font-medium capitalize 
@@ -539,8 +556,11 @@ export const ClientLeadsPage = () => {
                                                                 : String(value || '—');
                                                     }
 
-                                                    // Clean the final value
-                                                    displayValue = cleanDisplayValue(displayValue);
+                                                    // Clean the final value (product titles are shown verbatim:
+                                                    // clean-up would strip e.g. apostrophes)
+                                                    if (!PRODUCT_METADATA_KEYS.has(key)) {
+                                                        displayValue = cleanDisplayValue(displayValue);
+                                                    }
 
                                                     return (
                                                         <div key={key} className={`flex flex-col sm:flex-row text-sm p-3 ${i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Package } from 'lucide-react';
+import { Check, Package } from 'lucide-react';
 import type { ChatProductCard } from '../../types';
 import { getChatProductImageUrl } from '../../services/chatProductService';
 
@@ -10,6 +10,8 @@ interface ProductCardsProps {
     onSelect: (product: ChatProductCard) => void;
     /** No new messages can be sent (reply in progress or chat ended). */
     disabled?: boolean;
+    /** The product the visitor chose: its button shows "Selected" and can't be tapped again; the others stay tappable. */
+    selectedProductId?: string;
 }
 
 const focusRing =
@@ -40,7 +42,7 @@ const ProductImage: React.FC<{ tenantId: string; product: ChatProductCard }> = (
 };
 
 /** Horizontally scrolling product cards under a bot message (Recommend design). */
-const ProductCards: React.FC<ProductCardsProps> = ({ tenantId, products, onSelect, disabled }) => {
+const ProductCards: React.FC<ProductCardsProps> = ({ tenantId, products, onSelect, disabled, selectedProductId }) => {
     if (!products.length) return null;
 
     return (
@@ -49,34 +51,47 @@ const ProductCards: React.FC<ProductCardsProps> = ({ tenantId, products, onSelec
             aria-label="Products"
             className="-mr-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 pr-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-            {products.map((product, index) => (
-                <article
-                    key={product.productId}
-                    role="listitem"
-                    className="w-[208px] flex-none snap-start rounded-[18px] border border-white/95 bg-white/80 p-2 shadow-le-card"
-                >
-                    <ProductImage tenantId={tenantId} product={product} />
-                    <div className="px-1.5 pb-1 pt-2.5">
-                        <h3 className="text-sm font-medium text-le-ink">{product.title}</h3>
-                        {product.description && (
-                            <p className="mt-0.5 line-clamp-3 text-xs leading-[1.4] text-le-muted">{product.description}</p>
-                        )}
-                        <button
-                            type="button"
-                            onClick={() => onSelect(product)}
-                            disabled={disabled}
-                            aria-label={`I'm interested in ${product.title}`}
-                            className={`mt-2.5 flex h-8 w-full items-center justify-center rounded-full text-[13px] font-medium transition-opacity disabled:cursor-not-allowed disabled:opacity-50 ${focusRing} ${
-                                index === 0
-                                    ? 'bg-le-btn text-le-on-btn hover:opacity-95'
-                                    : 'border border-le-border bg-white text-le-selected-text hover:bg-le-selected-bg'
-                            }`}
-                        >
-                            I'm interested
-                        </button>
-                    </div>
-                </article>
-            ))}
+            {products.map((product, index) => {
+                const isSelected = product.productId === selectedProductId;
+                // The first card is emphasised only until a product is chosen; then the choice is the focus
+                const isPrimary = index === 0 && !selectedProductId;
+                return (
+                    <article
+                        key={product.productId}
+                        role="listitem"
+                        className="w-[208px] flex-none snap-start rounded-[18px] border border-white/95 bg-white/80 p-2 shadow-le-card"
+                    >
+                        <ProductImage tenantId={tenantId} product={product} />
+                        <div className="px-1.5 pb-1 pt-2.5">
+                            <h3 className="text-sm font-medium text-le-ink">{product.title}</h3>
+                            {product.description && (
+                                <p className="mt-0.5 line-clamp-3 text-xs leading-[1.4] text-le-muted">{product.description}</p>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!isSelected) onSelect(product);
+                                }}
+                                disabled={disabled || isSelected}
+                                aria-pressed={isSelected}
+                                aria-label={isSelected ? `${product.title} selected` : `I'm interested in ${product.title}`}
+                                className={`mt-2.5 flex h-8 w-full items-center justify-center rounded-full text-[13px] font-medium transition-opacity ${focusRing} ${
+                                    isSelected
+                                        ? 'cursor-default gap-1.5 border border-le-selected-border bg-le-selected-bg text-le-selected-text'
+                                        : `disabled:cursor-not-allowed disabled:opacity-50 ${
+                                              isPrimary
+                                                  ? 'bg-le-btn text-le-on-btn hover:opacity-95'
+                                                  : 'border border-le-border bg-white text-le-selected-text hover:bg-le-selected-bg'
+                                          }`
+                                }`}
+                            >
+                                {isSelected && <Check size={13} strokeWidth={2.2} className="flex-shrink-0" aria-hidden="true" />}
+                                {isSelected ? 'Selected' : "I'm interested"}
+                            </button>
+                        </div>
+                    </article>
+                );
+            })}
         </div>
     );
 };

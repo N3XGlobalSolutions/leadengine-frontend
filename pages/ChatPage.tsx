@@ -51,6 +51,7 @@ const ChatInterface = ({ tenantId, config }: { tenantId: string; config: TenantC
         summaryData,
         handleSendMessage,
         handleQuickReply,
+        handleSelectProduct,
         handleSubmitContact,
         handleBookingConfirmed,
         handleBookingSkip,
@@ -71,6 +72,8 @@ const ChatInterface = ({ tenantId, config }: { tenantId: string; config: TenantC
     const companyName = config.shortName || config.companyName || 'LeadEngine';
     const botName = config.botDisplayName || 'Assistant';
     const greeting = useMemo(() => getGreeting(), []);
+    // The one product the visitor chose (last tap wins); shown as selected on every message that lists it
+    const chosenProductId = messages.find((msg) => msg.selectedProductId)?.selectedProductId;
 
     // A confirmed booking replaces the conversation with the confirmation screen (Back shows the transcript)
     const screen: 'welcome' | 'chat' | 'success' =
@@ -235,8 +238,9 @@ const ChatInterface = ({ tenantId, config }: { tenantId: string; config: TenantC
                                                 <ProductCards
                                                     tenantId={tenantId}
                                                     products={msg.products}
+                                                    selectedProductId={chosenProductId}
                                                     disabled={isLoading || isChatEnded}
-                                                    onSelect={(product) => handleSendMessage(`I'm interested in ${product.title}`)}
+                                                    onSelect={(product) => handleSelectProduct(msg.id, product)}
                                                 />
                                             )}
                                             {showChips && (

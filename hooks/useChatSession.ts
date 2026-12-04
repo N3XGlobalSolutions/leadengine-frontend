@@ -260,11 +260,16 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
         return [];
     };
 
-    const handleBotResponse = async (userMessageText: string, opts?: { fresh?: boolean }) => {
-        if (systemError) return;
+    const handleBotResponse = async (
+        userMessageText: string,
+        opts?: { fresh?: boolean; selectedProductId?: string }
+    ): Promise<boolean> => {
+        if (systemError) return false;
 
         // `fresh` = first message of a brand-new conversation (state from this render is stale)
         const convId = opts?.fresh ? null : conversationId;
+        // Set when the visitor tapped a product card (sent alongside the "I'm interested in ..." text)
+        const selectedProductId = opts?.selectedProductId;
 
         setIsLoading(true);
 
@@ -273,7 +278,8 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
                 query: userMessageText,
                 tenant_id: clientSlug,
                 conversation_id: convId,
-                user_identifier: sessionId // Using sessionId as a temporary user identifier
+                user_identifier: sessionId, // Using sessionId as a temporary user identifier
+                selected_product_id: selectedProductId,
             }, config.apiKey);
 
             setIsLoading(false);
@@ -358,6 +364,7 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
             if (isFirstCompletion || isTerminalAction) {
                 setIsChatEnded(true);
             }
+            return true;
 
         } catch (error: any) {
             console.error("Chat Error:", error);
@@ -373,7 +380,8 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
                         query: userMessageText,
                         tenant_id: clientSlug,
                         conversation_id: null, // Force new
-                        user_identifier: sessionId
+                        user_identifier: sessionId,
+                        selected_product_id: selectedProductId,
                     }, config.apiKey);
 
                     setIsLoading(false);
@@ -389,7 +397,7 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
                         currentState: retryResponse.current_state || undefined,
                         quickReplies: replies.length > 0 ? replies : undefined,
                     });
-                    return;
+                    return true;
 
                 } catch (retryError) {
                     console.error("Retry failed:", retryError);
@@ -403,6 +411,7 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
             if (!convId || error.response?.status !== 404) {
                 addMessage(MessageRole.Bot, "I'm having trouble connecting right now. Please try again later.");
             }
+            return false;
         }
     };
 
@@ -423,6 +432,35 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
             prev.map((msg) => (msg.id === messageId ? { ...msg, selectedReply: option } : msg))
         );
         await handleBotResponse(option);
+    };
+
+    /**
+     * Visitor tapped "I'm interested" on a product card. That product becomes the one chosen product:
+     * last tap wins, on this or any older message. The choice is stored on the tapped message only
+     * (so it persists with the chat); ChatPage shows it as selected on every message that lists it.
+     * If the send fails, the previous choice is restored.
+     */
+    const handleSelectProduct = async (messageId: string, product: ChatProductCard) => {
+        if (systemError || isLoading) return;
+        const previous = messages.find((msg) => msg.selectedProductId);
+        if (previous?.selectedProductId === product.productId) return;
+        setMessages((prev) =>
+            prev.map((msg) => {
+                if (msg.id === messageId) return { ...msg, selectedProductId: product.productId };
+                return msg.selectedProductId ? { ...msg, selectedProductId: undefined } : msg;
+            })
+        );
+        const text = `I'm interested in ${product.title}`;
+        addMessage(MessageRole.User, text);
+        const ok = await handleBotResponse(text, { selectedProductId: product.productId });
+        if (!ok) {
+            setMessages((prev) =>
+                prev.map((msg) => {
+                    if (previous && msg.id === previous.id) return { ...msg, selectedProductId: previous.selectedProductId };
+                    return msg.selectedProductId ? { ...msg, selectedProductId: undefined } : msg;
+                })
+            );
+        }
     };
 
     /**
@@ -572,6 +610,7 @@ export const useChatSession = (config: TenantConfig, clientSlug: string) => {
         summaryData: leadData,
         handleSendMessage,
         handleQuickReply,
+        handleSelectProduct,
         handleSubmitContact,
         handleBookingConfirmed,
         handleBookingSkip,

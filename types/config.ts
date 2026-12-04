@@ -11,7 +11,7 @@ export interface Question {
 
 /**
  * A product shown as a card in the website chat when a visitor asks about products.
- * Backend (snake_case): { product_id, title, description, image_id }. Max 3 per tenant.
+ * Backend (snake_case): { product_id, title, description, image_id }. Max 10 per tenant.
  */
 export interface ChatProduct {
     productId: string;          // 32 lowercase hex chars
@@ -20,7 +20,7 @@ export interface ChatProduct {
     imageId?: string | null;    // "<32 hex>.<png|jpg|webp>" — see services/chatProductService.ts
 }
 
-export const MAX_CHAT_PRODUCTS = 3;
+export const MAX_CHAT_PRODUCTS = 10;
 export const CHAT_PRODUCT_TITLE_MAX = 80;
 export const CHAT_PRODUCT_DESCRIPTION_MAX = 300;
 

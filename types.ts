@@ -28,6 +28,7 @@ export interface Message {
   currentState?: string;   // Backend current_state when this bot message arrived ("contact", "qualifying", ...)
   quickReplies?: string[]; // Tap-to-answer options shown under this bot message
   selectedReply?: string;  // The option the visitor tapped (its chip stays shown as checked)
+  selectedProductId?: string; // The product card the visitor chose (at most one message in the chat carries it)
 }
 
 /** A product the client added in the admin Products tab, as shown in the chat. */

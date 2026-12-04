@@ -1,5 +1,6 @@
 import { DashboardLead } from '../types/admin';
 import { formatBookingDateTime, getCallBooking } from './bookingFormat';
+import { PRODUCT_METADATA_KEYS, getChosenProduct, getProductsOfInterest } from './chosenProduct';
 
 // Metadata keys exported with a readable value/label instead of raw JSON
 const CALL_BOOKING_KEY = 'call_booking';
@@ -19,6 +20,8 @@ export const exportLeadsToCSV = (leads: DashboardLead[], clientName: string) => 
             
             Object.entries(lead.metadata).forEach(([key, value]) => {
                 if (hiddenKeys.has(key)) return;
+                // exported in the dedicated product columns below instead
+                if (PRODUCT_METADATA_KEYS.has(key)) return;
 
                 if (key === CALL_BOOKING_KEY) {
                     metaKeysMap.set(key, 'Call Booked');
@@ -47,6 +50,10 @@ const dynamicMetaKeys = Array.from(metaKeysMap.keys()).sort((a, b) => {
 
     const dynamicHeaders = dynamicMetaKeys.map(k => metaKeysMap.get(k) || k);
 
+    // Product chosen in the website chat: own columns, only when at least one lead has one
+    const hasChosenProduct = leads.some(lead => getChosenProduct(lead) !== null);
+    const hasProductsOfInterest = leads.some(lead => getProductsOfInterest(lead) !== null);
+
     // 2. Define headers
     const headers = [
         'Lead Name',
@@ -55,6 +62,8 @@ const dynamicMetaKeys = Array.from(metaKeysMap.keys()).sort((a, b) => {
         'Email',
         'Phone',
         'Captured Date',
+        ...(hasChosenProduct ? ['Chosen product'] : []),
+        ...(hasProductsOfInterest ? ['Products of interest'] : []),
         ...dynamicHeaders
     ];
 
@@ -91,6 +100,9 @@ const dynamicMetaKeys = Array.from(metaKeysMap.keys()).sort((a, b) => {
             escapeCSVValue(lead.phone),
             escapeCSVValue(new Date(lead.created_at).toLocaleString()),
         ];
+
+        if (hasChosenProduct) rowData.push(escapeCSVValue(getChosenProduct(lead)?.title));
+        if (hasProductsOfInterest) rowData.push(escapeCSVValue(getProductsOfInterest(lead)));
 
         // Add values for dynamic metadata keys
         dynamicMetaKeys.forEach(key => {

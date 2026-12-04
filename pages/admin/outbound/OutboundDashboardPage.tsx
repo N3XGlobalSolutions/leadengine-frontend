@@ -1,26 +1,54 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Megaphone, Users, Send, TrendingUp,
-  Play, Pause, Eye, Archive, Trash2, RefreshCw, Search, CheckCheck
+  Play, Pause, Eye, Archive, Trash2, RefreshCw, CheckCheck
 } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/AdminLayout';
 import { OutboundTabs } from '../../../components/admin/outbound/OutboundTabs';
+import { StatsCard } from '../../../components/admin/StatsCard';
 import { useAdminTheme } from '../../../contexts/AdminThemeContext';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
 import {
-  Campaign, CampaignStatus, OutboundDashboardStats, CAMPAIGN_STATUS_COLORS
+  Campaign, CampaignStatus, OutboundDashboardStats,
 } from '../../../types/outbound';
 import {
   getOutboundDashboard, listCampaigns,
   startCampaign, pauseCampaign, resumeCampaign, archiveCampaign, deleteCampaign,
 } from '../../../services/outboundService';
+import {
+  PageContainer, PageHeader, Mark, Card, Button, SearchField, Select, IconButton,
+  TableCard, Table, Th, Td, trClass, StatusPill, EmptyState, tone, PillTone,
+} from '../../../components/admin/ui/kit';
+import { cn } from '../../../utils/cn';
+
+/** Campaign status → pill tone (colour only carries status meaning). */
+const CAMPAIGN_STATUS_TONE: Record<CampaignStatus, PillTone> = {
+  DRAFT: 'grey',
+  READY: 'amber',
+  RUNNING: 'green',
+  PAUSED: 'orange',
+  COMPLETED: 'on',
+  FAILED: 'red',
+  ARCHIVED: 'out',
+};
+
+/** Success / error banner in the kit palette. */
+const Notice: React.FC<{ isDark: boolean; kind: 'success' | 'error'; children: React.ReactNode }> = ({ isDark, kind, children }) => (
+  <div role={kind === 'error' ? 'alert' : 'status'} className={cn('px-4 py-3 rounded-xl border text-sm font-semibold',
+    kind === 'success'
+      ? (isDark ? 'bg-green-500/10 text-green-300 border-green-500/30' : 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]')
+      : (isDark ? 'bg-red-500/10 text-red-300 border-red-500/30' : 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]'))}>
+    {children}
+  </div>
+);
 
 export const OutboundDashboardPage: React.FC = () => {
   const { clientId } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
   const { isDark } = useAdminTheme();
   const { user } = useAdminAuth();
+  const t = tone(isDark);
 
   const [stats, setStats] = useState<OutboundDashboardStats | null>(null);
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
@@ -101,22 +129,25 @@ export const OutboundDashboardPage: React.FC = () => {
     return true;
   });
 
-  const cardClass = `rounded-xl border backdrop-blur-sm ${isDark ? 'bg-slate-800/80 border-slate-700/50' : 'bg-white border-gray-200'}`;
   const statCards = stats ? [
-    { label: 'Campaigns', value: stats.total_campaigns, sub: `${stats.running_campaigns} running`, icon: Megaphone, color: 'from-indigo-500 to-purple-600' },
-    { label: 'Total Leads', value: stats.total_leads.toLocaleString(), sub: `${stats.skipped_opted_out} opted out`, icon: Users, color: 'from-blue-500 to-cyan-600' },
-    { label: 'Messages Sent', value: stats.messages_sent.toLocaleString(), sub: `${stats.messages_failed} failed`, icon: Send, color: 'from-violet-500 to-fuchsia-600' },
-    { label: 'Delivered', value: `${stats.delivery_rate}%`, sub: `${stats.messages_delivered.toLocaleString()} messages`, icon: CheckCheck, color: 'from-green-500 to-emerald-600' },
-    { label: 'Read', value: `${stats.read_rate}%`, sub: `${stats.messages_read.toLocaleString()} of delivered`, icon: Eye, color: 'from-sky-500 to-cyan-600' },
-    { label: 'Replied', value: `${stats.response_rate}%`, sub: `${stats.replies.toLocaleString()} leads replied`, icon: TrendingUp, color: 'from-amber-500 to-orange-600' },
+    { label: 'Campaigns', value: stats.total_campaigns, sub: `${stats.running_campaigns} running`, icon: Megaphone },
+    { label: 'Total Leads', value: stats.total_leads.toLocaleString(), sub: `${stats.skipped_opted_out} opted out`, icon: Users },
+    { label: 'Messages Sent', value: stats.messages_sent.toLocaleString(), sub: `${stats.messages_failed} failed`, icon: Send },
+    { label: 'Delivered', value: `${stats.delivery_rate}%`, sub: `${stats.messages_delivered.toLocaleString()} messages`, icon: CheckCheck },
+    { label: 'Read', value: `${stats.read_rate}%`, sub: `${stats.messages_read.toLocaleString()} of delivered`, icon: Eye },
+    { label: 'Replied', value: `${stats.response_rate}%`, sub: `${stats.replies.toLocaleString()} leads replied`, icon: TrendingUp },
   ] : [];
+
+  const rowIconClass = cn('border-transparent bg-transparent', isDark ? 'hover:bg-neutral-800' : 'hover:bg-[#F2F2F2]');
 
   return (
     <AdminLayout>
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4">
-          <button
+      <PageContainer>
+        <div>
+          <Button
+            isDark={isDark}
+            variant="ghost"
+            className="min-h-[36px] -ml-2.5"
             onClick={() => {
               if (user?.role === 'client_admin') {
                 navigate(`/${clientId}/dashboard`);
@@ -124,235 +155,183 @@ export const OutboundDashboardPage: React.FC = () => {
                 navigate(`/admin/clients/${clientId}`);
               }
             }}
-            className={`p-2 rounded-lg transition-colors ${isDark ? 'hover:bg-slate-700 text-slate-400' : 'hover:bg-gray-100 text-gray-500'}`}
           >
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Outbound Campaigns
-            </h1>
-            <p className={`text-sm ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-              Create and manage outbound messaging campaigns
-            </p>
+            <ArrowLeft size={16} /> Back
+          </Button>
+        </div>
+
+        <PageHeader
+          isDark={isDark}
+          eyebrow="Outbound · WhatsApp"
+          eyebrowIcon={<Megaphone size={13} aria-hidden="true" />}
+          badge={<StatusPill isDark={isDark} tone="out">{campaigns.length} campaign{campaigns.length === 1 ? '' : 's'}</StatusPill>}
+          title={<>Outbound <Mark isDark={isDark}>campaigns</Mark></>}
+          description="Create and manage outbound messaging campaigns"
+          actions={(
+            <>
+              <IconButton isDark={isDark} label="Refresh" onClick={fetchData} disabled={loading} size={44}>
+                <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
+              </IconButton>
+              <Button isDark={isDark} variant="primary" onClick={() => navigate(`/admin/clients/${clientId}/outbound/campaigns/new`)}>
+                <Plus size={18} /> New Campaign
+              </Button>
+            </>
+          )}
+        />
+
+        <OutboundTabs />
+
+        {success && <Notice isDark={isDark} kind="success">{success}</Notice>}
+        {error && <Notice isDark={isDark} kind="error">{error}</Notice>}
+
+        {/* Stats Grid */}
+        {stats && (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            {statCards.map((card) => (
+              <StatsCard key={card.label} title={card.label} value={card.value} icon={card.icon} description={card.sub} />
+            ))}
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={fetchData}
-            disabled={loading}
-            className={`p-2.5 rounded-lg border transition-all ${isDark ? 'border-slate-700 hover:bg-slate-700 text-slate-400' : 'border-gray-200 hover:bg-gray-100 text-gray-500'}`}
-          >
-            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
-          <button
-            onClick={() => navigate(`/admin/clients/${clientId}/outbound/campaigns/new`)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white rounded-xl font-medium text-sm transition-all shadow-lg shadow-indigo-500/25 hover:shadow-indigo-500/40"
-          >
-            <Plus size={18} /> New Campaign
-          </button>
-        </div>
-      </div>
+        )}
 
-      {/* Tabs */}
-      <OutboundTabs />
-
-      {/* Messages */}
-      {success && (
-        <div className="mb-6 p-4 bg-green-500/10 border border-green-500/20 text-green-400 rounded-xl text-sm">
-          {success}
-        </div>
-      )}
-      {error && (
-        <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm">
-          {error}
-        </div>
-      )}
-
-      {/* Stats Grid */}
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
-          {statCards.map((card) => (
-            <div key={card.label} className={`${cardClass} p-4 relative overflow-hidden group`}>
-              <div className={`absolute inset-0 bg-gradient-to-br ${card.color} opacity-0 group-hover:opacity-5 transition-opacity`} />
-              <div className={`inline-flex p-2 rounded-lg bg-gradient-to-br ${card.color} mb-3`}>
-                <card.icon size={18} className="text-white" />
-              </div>
-              <div className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                {card.value}
-              </div>
-              <div className={`text-xs font-semibold mt-1 ${isDark ? 'text-slate-300' : 'text-gray-700'}`}>
-                {card.label}
-              </div>
-              <div className={`text-[11px] mt-0.5 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>
-                {card.sub}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Filters */}
-      <div className={`${cardClass} p-4 mb-6`}>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search size={16} className={`absolute left-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-slate-500' : 'text-gray-400'}`} />
-            <input
-              type="text"
+        {/* Filters */}
+        <Card isDark={isDark} className="p-3.5">
+          <div className="flex flex-col sm:flex-row gap-3">
+            <SearchField
+              isDark={isDark}
+              label="Search campaigns"
               placeholder="Search campaigns..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className={`w-full pl-10 pr-4 py-2.5 rounded-lg text-sm border transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${isDark ? 'bg-slate-900 border-slate-600 text-white placeholder-slate-500' : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'}`}
+              onChange={setSearchTerm}
+              className="flex-1"
             />
+            <Select
+              isDark={isDark}
+              aria-label="Filter by status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="sm:w-48 h-10"
+            >
+              <option value="">All Statuses</option>
+              <option value="DRAFT">Draft</option>
+              <option value="READY">Ready</option>
+              <option value="RUNNING">Running</option>
+              <option value="PAUSED">Paused</option>
+              <option value="COMPLETED">Completed</option>
+              <option value="FAILED">Failed</option>
+              <option value="ARCHIVED">Archived</option>
+            </Select>
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={`px-4 py-2.5 rounded-lg text-sm border transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 ${isDark ? 'bg-slate-900 border-slate-600 text-white' : 'bg-gray-50 border-gray-200 text-gray-900'}`}
-          >
-            <option value="">All Statuses</option>
-            <option value="DRAFT">Draft</option>
-            <option value="READY">Ready</option>
-            <option value="RUNNING">Running</option>
-            <option value="PAUSED">Paused</option>
-            <option value="COMPLETED">Completed</option>
-            <option value="FAILED">Failed</option>
-            <option value="ARCHIVED">Archived</option>
-          </select>
-        </div>
-      </div>
+        </Card>
 
-      {/* Campaign Table */}
-      <div className={`${cardClass} overflow-hidden`}>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className={`border-b ${isDark ? 'border-slate-700 bg-slate-800/50' : 'border-gray-100 bg-gray-50'}`}>
-                {['Campaign Name', 'Status', 'Leads', 'Sent', 'Delivered', 'Replied', 'Failed', 'Created', 'Actions'].map(h => (
-                  <th key={h} className={`px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className={`divide-y ${isDark ? 'divide-slate-700/50' : 'divide-gray-100'}`}>
-              {loading ? (
-                Array.from({ length: 4 }).map((_, i) => (
-                  <tr key={i}>
-                    {Array.from({ length: 9 }).map((_, j) => (
-                      <td key={j} className="px-4 py-4">
-                        <div className={`h-4 rounded animate-pulse ${isDark ? 'bg-slate-700' : 'bg-gray-200'}`} style={{ width: `${50 + Math.random() * 50}%` }} />
-                      </td>
-                    ))}
-                  </tr>
-                ))
-              ) : filteredCampaigns.length === 0 ? (
+        {/* Campaign Table */}
+        {!loading && filteredCampaigns.length === 0 ? (
+          <EmptyState
+            isDark={isDark}
+            icon={<Megaphone size={20} aria-hidden="true" />}
+            title="No campaigns yet"
+            description="Create your first outbound campaign to get started"
+            action={(
+              <Button isDark={isDark} variant="primary" onClick={() => navigate(`/admin/clients/${clientId}/outbound/campaigns/new`)}>
+                <Plus size={18} /> New Campaign
+              </Button>
+            )}
+          />
+        ) : (
+          <TableCard isDark={isDark}>
+            <Table>
+              <thead>
                 <tr>
-                  <td colSpan={9} className={`px-4 py-16 text-center ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>
-                    <Megaphone size={48} className="mx-auto mb-4 opacity-30" />
-                    <p className="text-lg font-medium">No campaigns yet</p>
-                    <p className="text-sm mt-1">Create your first outbound campaign to get started</p>
-                  </td>
+                  {['Campaign Name', 'Status', 'Leads', 'Sent', 'Delivered', 'Replied', 'Failed', 'Created', 'Actions'].map(h => (
+                    <Th key={h} isDark={isDark}>{h}</Th>
+                  ))}
                 </tr>
-              ) : (
-                filteredCampaigns.map(c => {
-                  const statusStyle = CAMPAIGN_STATUS_COLORS[c.status];
-                  return (
+              </thead>
+              <tbody>
+                {loading ? (
+                  Array.from({ length: 4 }).map((_, i) => (
+                    <tr key={i} className={trClass(isDark)}>
+                      {Array.from({ length: 9 }).map((_, j) => (
+                        <Td key={j} isDark={isDark}>
+                          <div className={cn('h-4 rounded animate-pulse', t.subtle)} style={{ width: `${50 + ((i * 9 + j) * 37) % 50}%` }} />
+                        </Td>
+                      ))}
+                    </tr>
+                  ))
+                ) : (
+                  filteredCampaigns.map(c => (
                     <tr
                       key={c.campaign_id}
-                      className={`transition-colors cursor-pointer ${isDark ? 'hover:bg-slate-700/30' : 'hover:bg-gray-50'}`}
+                      className={trClass(isDark, true)}
                       onClick={() => navigate(`/admin/clients/${clientId}/outbound/campaigns/${c.campaign_id}`)}
                     >
-                      <td className="px-4 py-4">
-                        <div className={`font-medium text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>{c.name}</div>
-                        {c.created_by && <div className={`text-xs mt-0.5 ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>by {c.created_by}</div>}
-                      </td>
-                      <td className="px-4 py-4">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${statusStyle.bg} ${statusStyle.text}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot} ${c.status === 'RUNNING' ? 'animate-pulse' : ''}`} />
+                      <Td isDark={isDark}>
+                        <div className="font-bold text-sm">{c.name}</div>
+                        {c.created_by && <div className={cn('text-xs mt-0.5', t.hint)}>by {c.created_by}</div>}
+                      </Td>
+                      <Td isDark={isDark}>
+                        <StatusPill isDark={isDark} tone={CAMPAIGN_STATUS_TONE[c.status] ?? 'grey'} className="h-6 text-[11.5px]">
+                          {c.status === 'RUNNING' && <span className="w-[7px] h-[7px] rounded-full bg-current animate-pulse" aria-hidden="true" />}
                           {c.status}
-                        </span>
-                      </td>
-                      <td className={`px-4 py-4 text-sm ${isDark ? 'text-slate-300' : 'text-gray-700'}`}>{c.total_leads.toLocaleString()}</td>
-                      <td className="px-4 py-4 text-sm text-green-500 font-medium">{c.sent_count.toLocaleString()}</td>
-                      <td className="px-4 py-4 text-sm text-indigo-500 font-medium">
+                        </StatusPill>
+                      </Td>
+                      <Td isDark={isDark} className="text-sm font-semibold">{c.total_leads.toLocaleString()}</Td>
+                      <Td isDark={isDark} className="text-sm font-semibold">{c.sent_count.toLocaleString()}</Td>
+                      <Td isDark={isDark} className="text-sm font-semibold">
                         {(c.delivered_count || 0).toLocaleString()}
-                        {c.sent_count > 0 && <span className={`ml-1 text-xs ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>({Math.round((c.delivered_count || 0) / c.sent_count * 100)}%)</span>}
-                      </td>
-                      <td className="px-4 py-4 text-sm text-purple-500 font-medium">{(c.response_count || 0).toLocaleString()}</td>
-                      <td className="px-4 py-4 text-sm text-red-500 font-medium">{c.failed_count}</td>
-                      <td className={`px-4 py-4 text-sm ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
+                        {c.sent_count > 0 && <span className={cn('ml-1 text-xs font-medium', t.hint)}>({Math.round((c.delivered_count || 0) / c.sent_count * 100)}%)</span>}
+                      </Td>
+                      <Td isDark={isDark} className="text-sm font-semibold">{(c.response_count || 0).toLocaleString()}</Td>
+                      <Td isDark={isDark} className={cn('text-sm font-semibold', c.failed_count > 0 && (isDark ? 'text-red-300' : 'text-[#B91C1C]'))}>{c.failed_count}</Td>
+                      <Td isDark={isDark} className={cn('text-sm whitespace-nowrap', t.muted)}>
                         {new Date(c.created_at).toLocaleDateString()}
-                      </td>
-                      <td className="px-4 py-4" onClick={e => e.stopPropagation()}>
+                      </Td>
+                      <Td isDark={isDark} onClick={e => e.stopPropagation()}>
                         <div className="flex items-center gap-1">
-                          <button
-                            onClick={() => navigate(`/admin/clients/${clientId}/outbound/campaigns/${c.campaign_id}`)}
-                            className={`p-1.5 rounded-lg transition-colors ${isDark ? 'hover:bg-slate-700 text-slate-400' : 'hover:bg-gray-100 text-gray-500'}`}
-                            title="View"
-                          >
+                          <IconButton isDark={isDark} label="View" size={32} className={rowIconClass}
+                            onClick={() => navigate(`/admin/clients/${clientId}/outbound/campaigns/${c.campaign_id}`)}>
                             <Eye size={15} />
-                          </button>
+                          </IconButton>
                           {(c.status === 'READY' || c.status === 'DRAFT') && c.total_leads > 0 && (
-                            <button
-                              onClick={() => handleAction(c.campaign_id, 'start')}
-                              disabled={actionLoading === c.campaign_id}
-                              className="p-1.5 rounded-lg hover:bg-green-500/10 text-green-500 transition-colors"
-                              title="Start"
-                            >
+                            <IconButton isDark={isDark} label="Start" size={32} className={rowIconClass}
+                              onClick={() => handleAction(c.campaign_id, 'start')} disabled={actionLoading === c.campaign_id}>
                               <Play size={15} />
-                            </button>
+                            </IconButton>
                           )}
                           {c.status === 'RUNNING' && (
-                            <button
-                              onClick={() => handleAction(c.campaign_id, 'pause')}
-                              disabled={actionLoading === c.campaign_id}
-                              className="p-1.5 rounded-lg hover:bg-yellow-500/10 text-yellow-500 transition-colors"
-                              title="Pause"
-                            >
+                            <IconButton isDark={isDark} label="Pause" size={32} className={rowIconClass}
+                              onClick={() => handleAction(c.campaign_id, 'pause')} disabled={actionLoading === c.campaign_id}>
                               <Pause size={15} />
-                            </button>
+                            </IconButton>
                           )}
                           {c.status === 'PAUSED' && (
-                            <button
-                              onClick={() => handleAction(c.campaign_id, 'resume')}
-                              disabled={actionLoading === c.campaign_id}
-                              className="p-1.5 rounded-lg hover:bg-green-500/10 text-green-500 transition-colors"
-                              title="Resume"
-                            >
+                            <IconButton isDark={isDark} label="Resume" size={32} className={rowIconClass}
+                              onClick={() => handleAction(c.campaign_id, 'resume')} disabled={actionLoading === c.campaign_id}>
                               <Play size={15} />
-                            </button>
+                            </IconButton>
                           )}
                           {['DRAFT', 'READY', 'COMPLETED', 'FAILED', 'PAUSED'].includes(c.status) && (
-                            <button
-                              onClick={() => handleAction(c.campaign_id, 'archive')}
-                              disabled={actionLoading === c.campaign_id}
-                              className={`p-1.5 rounded-lg transition-colors ${isDark ? 'hover:bg-slate-700 text-slate-500' : 'hover:bg-gray-100 text-gray-400'}`}
-                              title="Archive"
-                            >
+                            <IconButton isDark={isDark} label="Archive" size={32} className={rowIconClass}
+                              onClick={() => handleAction(c.campaign_id, 'archive')} disabled={actionLoading === c.campaign_id}>
                               <Archive size={15} />
-                            </button>
+                            </IconButton>
                           )}
                           {(c.status === 'DRAFT' || c.status === 'ARCHIVED') && (
-                            <button
-                              onClick={() => handleAction(c.campaign_id, 'delete')}
-                              disabled={actionLoading === c.campaign_id}
-                              className="p-1.5 rounded-lg hover:bg-red-500/10 text-red-500 transition-colors"
-                              title="Delete"
-                            >
+                            <IconButton isDark={isDark} label="Delete" size={32}
+                              className={cn(rowIconClass, isDark ? 'text-red-300' : 'text-[#B91C1C]')}
+                              onClick={() => handleAction(c.campaign_id, 'delete')} disabled={actionLoading === c.campaign_id}>
                               <Trash2 size={15} />
-                            </button>
+                            </IconButton>
                           )}
                         </div>
-                      </td>
+                      </Td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                  ))
+                )}
+              </tbody>
+            </Table>
+          </TableCard>
+        )}
+      </PageContainer>
     </AdminLayout>
   );
 };

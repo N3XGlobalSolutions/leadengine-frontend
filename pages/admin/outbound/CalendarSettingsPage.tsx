@@ -1,17 +1,34 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Save, Calendar, CheckCircle2, ShieldAlert, KeyRound } from 'lucide-react';
+import { ArrowLeft, Save, Calendar, CheckCircle2, ShieldAlert, KeyRound, Loader2 } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/AdminLayout';
 import { OutboundTabs } from '../../../components/admin/outbound/OutboundTabs';
 import { useAdminTheme } from '../../../contexts/AdminThemeContext';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
 import { getCalendarSettings, updateCalendarSettings, testCalendarConnection, OutboundCalendarSettings } from '../../../services/outboundAIService';
+import {
+  PageContainer, PageHeader, Mark, Card, CardHeader, Field, Input, Button, StatusPill, tone,
+} from '../../../components/admin/ui/kit';
+import { cn } from '../../../utils/cn';
+
+/** Success / error banner in the kit's status colours. */
+const Notice: React.FC<{ isDark: boolean; kind: 'success' | 'error'; children: React.ReactNode }> = ({ isDark, kind, children }) => (
+  <div role={kind === 'error' ? 'alert' : 'status'}
+    className={cn('flex items-center gap-2.5 px-4 py-3 rounded-xl border text-sm font-semibold',
+      kind === 'success'
+        ? (isDark ? 'bg-green-500/10 border-green-500/30 text-green-300' : 'bg-[#DCFCE7] border-[#BBF7D0] text-[#166534]')
+        : (isDark ? 'bg-red-500/10 border-red-500/30 text-red-300' : 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]'))}>
+    {kind === 'success' ? <CheckCircle2 size={18} className="flex-none" /> : <ShieldAlert size={18} className="flex-none" />}
+    <span>{children}</span>
+  </div>
+);
 
 export const CalendarSettingsPage: React.FC = () => {
   const { clientId } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
   const { isDark } = useAdminTheme();
   const { user } = useAdminAuth();
+  const t = tone(isDark);
 
   const [settings, setSettings] = useState<OutboundCalendarSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -93,255 +110,203 @@ export const CalendarSettingsPage: React.FC = () => {
     setSettings({ ...settings, [key]: value });
   };
 
-  const cardClass = `rounded-2xl border p-6 backdrop-blur-sm ${
-    isDark ? 'bg-slate-800/80 border-slate-700/50 text-white' : 'bg-white border-gray-200 text-gray-900'
-  }`;
-
-  const inputClass = `w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-    isDark
-      ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
-      : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-  }`;
-
-  const labelClass = `block text-xs font-semibold uppercase tracking-wider mb-2 ${
-    isDark ? 'text-slate-400' : 'text-gray-500'
-  }`;
+  const goBack = () => {
+    if (user?.role === 'client_admin') {
+      navigate(`/${clientId}/dashboard`);
+    } else {
+      navigate(`/admin/clients/${clientId}`);
+    }
+  };
 
   const weekDays = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
   return (
     <AdminLayout>
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => {
-              if (user?.role === 'client_admin') {
-                navigate(`/${clientId}/dashboard`);
-              } else {
-                navigate(`/admin/clients/${clientId}`);
-              }
-            }}
-            className={`p-2 rounded-lg transition-colors ${
-              isDark ? 'hover:bg-slate-700 text-slate-400' : 'hover:bg-gray-100 text-gray-500'
-            }`}
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Calendar Integration
-            </h1>
-            <p className={`text-sm ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-              Synchronize booking accounts, define working availability limits, and test API credentials
-            </p>
+      <PageContainer>
+        <PageHeader
+          isDark={isDark}
+          eyebrow="Outbound · WhatsApp"
+          badge={testResult === 'success'
+            ? <StatusPill isDark={isDark} tone="green" dot="#16A34A">Connected</StatusPill>
+            : testResult === 'failed'
+              ? <StatusPill isDark={isDark} tone="red" dot="#DC2626">Not connected</StatusPill>
+              : undefined}
+          title={<>Calendar <Mark isDark={isDark}>integration</Mark></>}
+          description="Connect Google Calendar so the AI can book meetings, set your working hours, and test the credentials."
+          actions={
+            <Button isDark={isDark} variant="secondary" onClick={goBack}>
+              <ArrowLeft size={16} /> Back to client
+            </Button>
+          }
+        />
+
+        <OutboundTabs />
+
+        {success && <Notice isDark={isDark} kind="success">{success}</Notice>}
+        {error && <Notice isDark={isDark} kind="error">{error}</Notice>}
+
+        {loading ? (
+          <div className={cn('flex items-center justify-center gap-2 py-20 text-sm font-semibold', t.muted)}>
+            <Loader2 size={18} className="animate-spin" /> Loading calendar settings...
           </div>
-        </div>
-      </div>
+        ) : (
+          settings && (
+            <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+              {/* Credentials */}
+              <Card isDark={isDark} className="lg:col-span-2">
+                <CardHeader
+                  isDark={isDark}
+                  title={<span className="inline-flex items-center gap-2"><KeyRound size={18} /> Google API OAuth credentials</span>}
+                  help="To enable automated scheduling, configure the Google Calendar API OAuth details. Request offline scopes so you get a persistent refresh token."
+                />
 
-      {/* Tabs */}
-      <OutboundTabs />
+                <Field isDark={isDark} label="Google Client ID" htmlFor="cal-client-id">
+                  <Input
+                    id="cal-client-id"
+                    isDark={isDark}
+                    type="text"
+                    value={settings.google_client_id || ''}
+                    onChange={(e) => handleChange('google_client_id', e.target.value)}
+                    placeholder="12345-abc.apps.googleusercontent.com"
+                  />
+                </Field>
 
-      {/* Messages */}
-      {success && (
-        <div className="mb-6 p-4 bg-green-500/10 border border-green-500/20 text-green-400 rounded-xl text-sm flex items-center gap-2">
-          <CheckCircle2 size={18} />
-          <span>{success}</span>
-        </div>
-      )}
-      {error && (
-        <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm flex items-center gap-2">
-          <ShieldAlert size={18} />
-          <span>{error}</span>
-        </div>
-      )}
+                <Field isDark={isDark} label="Google Client Secret" htmlFor="cal-client-secret">
+                  <Input
+                    id="cal-client-secret"
+                    isDark={isDark}
+                    type="password"
+                    value={settings.google_client_secret || ''}
+                    onChange={(e) => handleChange('google_client_secret', e.target.value)}
+                    placeholder="••••••••••••••••••••••••"
+                  />
+                </Field>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin h-8 w-8 border-4 border-indigo-500 border-t-transparent rounded-full" />
-        </div>
-      ) : (
-        settings && (
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Credentials Panel */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className={cardClass}>
-                <div className="flex items-center gap-2 border-b pb-4 mb-6 border-slate-700/50">
-                  <KeyRound className="text-indigo-500" size={20} />
-                  <h2 className="text-lg font-bold">Google API OAuth Credentials</h2>
-                </div>
+                <Field isDark={isDark} label="OAuth Refresh Token" htmlFor="cal-refresh-token">
+                  <Input
+                    id="cal-refresh-token"
+                    isDark={isDark}
+                    type="password"
+                    value={settings.google_refresh_token || ''}
+                    onChange={(e) => handleChange('google_refresh_token', e.target.value)}
+                    placeholder="••••••••••••••••••••••••"
+                  />
+                </Field>
 
-                <p className={`text-xs mb-6 ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-                  To enable automated scheduling, configure Google Calendar API OAuth details.
-                  Ensure you request offline scopes to obtain a persistent refresh token.
-                </p>
-
-                <div className="space-y-5">
-                  <div>
-                    <label className={labelClass}>Google Client ID</label>
-                    <input
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Field isDark={isDark} label="Calendar ID" htmlFor="cal-id">
+                    <Input
+                      id="cal-id"
+                      isDark={isDark}
                       type="text"
-                      value={settings.google_client_id || ''}
-                      onChange={(e) => handleChange('google_client_id', e.target.value)}
-                      className={inputClass}
-                      placeholder="12345-abc.apps.googleusercontent.com"
+                      value={settings.calendar_id}
+                      onChange={(e) => handleChange('calendar_id', e.target.value)}
                     />
-                  </div>
-
-                  <div>
-                    <label className={labelClass}>Google Client Secret</label>
-                    <input
-                      type="password"
-                      value={settings.google_client_secret || ''}
-                      onChange={(e) => handleChange('google_client_secret', e.target.value)}
-                      className={inputClass}
-                      placeholder="••••••••••••••••••••••••"
+                  </Field>
+                  <Field isDark={isDark} label="Account timezone" htmlFor="cal-tz">
+                    <Input
+                      id="cal-tz"
+                      isDark={isDark}
+                      type="text"
+                      value={settings.timezone}
+                      onChange={(e) => handleChange('timezone', e.target.value)}
+                      placeholder="e.g. Asia/Kolkata, America/New_York"
                     />
-                  </div>
+                  </Field>
+                </div>
+              </Card>
 
-                  <div>
-                    <label className={labelClass}>OAuth Refresh Token</label>
-                    <input
-                      type="password"
-                      value={settings.google_refresh_token || ''}
-                      onChange={(e) => handleChange('google_refresh_token', e.target.value)}
-                      className={inputClass}
-                      placeholder="••••••••••••••••••••••••"
-                    />
-                  </div>
+              {/* Availability + actions */}
+              <div className="flex flex-col gap-6">
+                <Card isDark={isDark}>
+                  <CardHeader
+                    isDark={isDark}
+                    title={<span className="inline-flex items-center gap-2"><Calendar size={18} /> Availability</span>}
+                    help="When the AI may offer meeting slots."
+                  />
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className={labelClass}>Calendar ID</label>
-                      <input
-                        type="text"
-                        value={settings.calendar_id}
-                        onChange={(e) => handleChange('calendar_id', e.target.value)}
-                        className={inputClass}
-                      />
+                  <Field isDark={isDark} label="Working days">
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Working days">
+                      {weekDays.map((day) => {
+                        const selected = settings.working_days.includes(day);
+                        return (
+                          <button
+                            key={day}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => handleDayToggle(day)}
+                            className={cn('min-h-[36px] px-3 rounded-full text-xs font-bold uppercase tracking-[0.06em] border cursor-pointer transition-colors',
+                              selected
+                                ? (isDark ? 'bg-white text-black border-white' : 'bg-[#0A0A0A] text-white border-[#0A0A0A]')
+                                : (isDark ? 'bg-neutral-900 text-neutral-300 border-neutral-700 hover:bg-neutral-800' : 'bg-white text-[#333333] border-[#E5E5E5] hover:bg-[#F7F7F7]'))}
+                          >
+                            {day.substring(0, 3)}
+                          </button>
+                        );
+                      })}
                     </div>
-                    <div>
-                      <label className={labelClass}>Account Timezone</label>
-                      <input
+                  </Field>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field isDark={isDark} label="Hours start" htmlFor="cal-start">
+                      <Input
+                        id="cal-start"
+                        isDark={isDark}
                         type="text"
-                        value={settings.timezone}
-                        onChange={(e) => handleChange('timezone', e.target.value)}
-                        className={inputClass}
-                        placeholder="e.g. Asia/Kolkata, America/New_York"
+                        value={settings.working_hours_start}
+                        onChange={(e) => handleChange('working_hours_start', e.target.value)}
+                        placeholder="09:00"
                       />
-                    </div>
+                    </Field>
+                    <Field isDark={isDark} label="Hours end" htmlFor="cal-end">
+                      <Input
+                        id="cal-end"
+                        isDark={isDark}
+                        type="text"
+                        value={settings.working_hours_end}
+                        onChange={(e) => handleChange('working_hours_end', e.target.value)}
+                        placeholder="17:00"
+                      />
+                    </Field>
                   </div>
+
+                  <div className={cn('grid grid-cols-2 gap-4 pt-[18px] border-t', t.border)}>
+                    <Field isDark={isDark} label="Duration (min)" htmlFor="cal-duration">
+                      <Input
+                        id="cal-duration"
+                        isDark={isDark}
+                        type="number"
+                        value={settings.meeting_duration}
+                        onChange={(e) => handleChange('meeting_duration', parseInt(e.target.value))}
+                      />
+                    </Field>
+                    <Field isDark={isDark} label="Buffer (min)" htmlFor="cal-buffer">
+                      <Input
+                        id="cal-buffer"
+                        isDark={isDark}
+                        type="number"
+                        value={settings.buffer}
+                        onChange={(e) => handleChange('buffer', parseInt(e.target.value))}
+                      />
+                    </Field>
+                  </div>
+                </Card>
+
+                <div className="flex flex-col gap-3">
+                  <Button isDark={isDark} variant="secondary" onClick={handleTestConnection} disabled={saving || testing} className="w-full">
+                    {testing ? <Loader2 size={16} className="animate-spin" /> : <KeyRound size={16} />}
+                    {testing ? 'Testing connection...' : 'Test OAuth connection'}
+                  </Button>
+                  <Button isDark={isDark} variant="primary" type="submit" disabled={saving || testing} className="w-full">
+                    <Save size={16} />
+                    {saving ? 'Saving changes...' : 'Save configuration'}
+                  </Button>
                 </div>
               </div>
-            </div>
-
-            {/* Availability and limits */}
-            <div className="space-y-6">
-              <div className={cardClass}>
-                <div className="flex items-center gap-2 border-b pb-4 mb-6 border-slate-700/50">
-                  <Calendar className="text-indigo-500" size={20} />
-                  <h2 className="text-lg font-bold">Agent Availability Settings</h2>
-                </div>
-
-                <div>
-                  <label className={labelClass}>Working Days</label>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {weekDays.map((day) => {
-                      const selected = settings.working_days.includes(day);
-                      return (
-                        <button
-                          key={day}
-                          type="button"
-                          onClick={() => handleDayToggle(day)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-colors ${
-                            selected
-                              ? 'bg-indigo-600 text-white'
-                              : isDark
-                              ? 'bg-slate-700 text-slate-400 hover:bg-slate-650'
-                              : 'bg-gray-100 text-gray-500 hover:bg-gray-250'
-                          }`}
-                        >
-                          {day.substring(0, 3)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 mt-6">
-                  <div>
-                    <label className={labelClass}>Hours Start</label>
-                    <input
-                      type="text"
-                      value={settings.working_hours_start}
-                      onChange={(e) => handleChange('working_hours_start', e.target.value)}
-                      className={inputClass}
-                      placeholder="09:00"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Hours End</label>
-                    <input
-                      type="text"
-                      value={settings.working_hours_end}
-                      onChange={(e) => handleChange('working_hours_end', e.target.value)}
-                      className={inputClass}
-                      placeholder="17:00"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4 mt-6 border-t border-slate-700/50 pt-6">
-                  <div>
-                    <label className={labelClass}>Duration (min)</label>
-                    <input
-                      type="number"
-                      value={settings.meeting_duration}
-                      onChange={(e) => handleChange('meeting_duration', parseInt(e.target.value))}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Buffer (min)</label>
-                    <input
-                      type="number"
-                      value={settings.buffer}
-                      onChange={(e) => handleChange('buffer', parseInt(e.target.value))}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={handleTestConnection}
-                  disabled={saving || testing}
-                  className={`flex items-center gap-2 w-full justify-center px-4 py-3 rounded-xl border text-sm font-semibold transition-all ${
-                    isDark
-                      ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
-                      : 'border-gray-200 text-gray-700 hover:bg-gray-50 shadow-sm bg-white'
-                  }`}
-                >
-                  <KeyRound size={16} />
-                  {testing ? 'Testing connection...' : 'Test OAuth Connection'}
-                </button>
-
-                <button
-                  type="submit"
-                  disabled={saving || testing}
-                  className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 text-white font-medium rounded-xl text-sm transition-all shadow-lg shadow-indigo-500/20"
-                >
-                  <Save size={18} />
-                  {saving ? 'Saving changes...' : 'Save Configuration'}
-                </button>
-              </div>
-            </div>
-          </form>
-        )
-      )}
+            </form>
+          )
+        )}
+      </PageContainer>
     </AdminLayout>
   );
 };

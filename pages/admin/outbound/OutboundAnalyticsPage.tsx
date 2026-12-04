@@ -2,28 +2,82 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, RefreshCw, IndianRupee, Coins, Database, MessageSquare, Clock, Zap,
-  Target, ShieldAlert, Info, ArrowUpDown, Megaphone,
+  Target, ShieldAlert, Info, ArrowUpDown, Megaphone, BookOpen,
 } from 'lucide-react';
 import {
   ResponsiveContainer, ComposedChart, Bar, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
 } from 'recharts';
 import { AdminLayout } from '../../../components/admin/AdminLayout';
 import { OutboundTabs } from '../../../components/admin/outbound/OutboundTabs';
+import { StatsCard } from '../../../components/admin/StatsCard';
 import { useAdminTheme } from '../../../contexts/AdminThemeContext';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
 import { getAnalytics, OutboundConversationAnalytics, AnalyticsConversationRow } from '../../../services/outboundAIService';
 import {
-  formatINR, formatUSD, formatTokens, formatPercent, timeAgo, leadStatusClass, leadStatusLabel,
+  formatINR, formatUSD, formatTokens, formatPercent, timeAgo, leadStatusLabel,
   scoreColor, toolLabel, OBJECTION_LABELS,
 } from '../../../utils/outboundFormat';
+import {
+  PageContainer, PageHeader, Mark, Card, StatusPill, IconButton, Select, SearchField, SmallLabel, Mono,
+  TableCard, Table, Th, Td, trClass, tone, PillTone,
+} from '../../../components/admin/ui/kit';
+import { cn } from '../../../utils/cn';
 
 type SortKey = 'cost_inr' | 'tokens' | 'last_message_at' | 'lead_score' | 'ai_replies';
+
+/** Outbound lead status → kit pill tone. */
+const outboundLeadTone = (status?: string): PillTone =>
+  ({ QUALIFIED: 'green', NOT_QUALIFIED: 'grey', OPTED_OUT: 'red', IN_PROGRESS: 'out' } as Record<string, PillTone>)[status || 'IN_PROGRESS'] ?? 'out';
+
+/** Card heading row: optional icon tile + 16px/800 title, optional right-side text, divider below. */
+const SectionTitle: React.FC<{ isDark: boolean; icon?: React.ReactNode; right?: React.ReactNode; children: React.ReactNode }> = ({ isDark, icon, right, children }) => (
+  <div className={cn('flex flex-wrap items-center justify-between gap-3 border-b pb-3', tone(isDark).border)}>
+    <h2 className={cn('m-0 flex items-center gap-2.5 text-base font-extrabold tracking-[-0.02em]', tone(isDark).text)}>
+      {icon && (
+        <span className={cn('w-8 h-8 flex-none rounded-[10px] border flex items-center justify-center',
+          isDark ? 'border-neutral-700 text-white' : 'border-[#E5E5E5] text-[#0A0A0A]')}>{icon}</span>
+      )}
+      {children}
+    </h2>
+    {right}
+  </div>
+);
+
+interface ChartTooltipProps {
+  active?: boolean;
+  payload?: ReadonlyArray<{ dataKey?: string | number; name?: string | number; value?: number | string; color?: string }>;
+  label?: string | number;
+  isDark: boolean;
+}
+
+/** Neutral tooltip card matching the inbound charts. */
+const ChartTooltip = ({ active, payload, label, isDark }: ChartTooltipProps) => {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className={cn('px-3.5 py-2.5 rounded-xl border font-jakarta min-w-[180px] shadow-[0_8px_24px_rgba(0,0,0,.08)]',
+      isDark ? 'bg-neutral-900 border-neutral-800 text-white' : 'bg-white border-[#E5E5E5] text-[#0A0A0A]')}>
+      <p className={cn('m-0 mb-1.5 text-[11.5px] font-bold tracking-[0.08em] uppercase', tone(isDark).hint)}>{label}</p>
+      {payload.map((entry) => (
+        <div key={String(entry.dataKey)} className="flex items-center justify-between gap-4 text-[13px] leading-6">
+          <span className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: entry.color }} />
+            <span className={tone(isDark).muted}>{entry.name}</span>
+          </span>
+          <span className="font-extrabold">
+            {entry.name === 'Cost (₹)' ? formatINR(Number(entry.value ?? 0)) : formatTokens(Number(entry.value ?? 0))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 export const OutboundAnalyticsPage: React.FC = () => {
   const { clientId } = useParams<{ clientId: string }>();
   const navigate = useNavigate();
   const { isDark } = useAdminTheme();
   const { user } = useAdminAuth();
+  const tn = tone(isDark);
 
   const [analytics, setAnalytics] = useState<OutboundConversationAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
@@ -46,10 +100,17 @@ export const OutboundAnalyticsPage: React.FC = () => {
 
   useEffect(() => { fetchAnalytics(); }, [fetchAnalytics]);
 
-  const card = `rounded-2xl border p-5 ${isDark ? 'bg-slate-900/90 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-sm'}`;
-  const muted = isDark ? 'text-slate-400' : 'text-slate-500';
-  const strong = isDark ? 'text-white' : 'text-slate-900';
-  const divider = isDark ? 'border-slate-800' : 'border-slate-100';
+  const divider = isDark ? 'border-neutral-800' : 'border-[#EEEEEE]';
+
+  // Neutral chart palette (matches the inbound graphs); green only for money.
+  const chart = {
+    grid: isDark ? '#262626' : '#EEEEEE',
+    tick: isDark ? '#737373' : '#6B6B6B',
+    input: isDark ? '#FFFFFF' : '#0A0A0A',
+    output: isDark ? '#A3A3A3' : '#737373',
+    cached: isDark ? '#525252' : '#D4D4D4',
+    cost: '#16A34A',
+  };
 
   const rows = useMemo(() => {
     if (!analytics) return [];
@@ -73,21 +134,13 @@ export const OutboundAnalyticsPage: React.FC = () => {
     label: new Date(d.day + 'T00:00:00').toLocaleDateString([], { day: 'numeric', month: 'short' }),
   })), [analytics]);
 
-  const kpi = (title: string, value: string, sub: React.ReactNode, icon: React.ReactNode, tint: string) => (
-    <div className={card}>
-      <div className="flex items-start justify-between mb-3">
-        <span className={`text-xs font-bold uppercase tracking-wider ${muted}`}>{title}</span>
-        <div className={`p-2 rounded-xl border ${tint}`}>{icon}</div>
-      </div>
-      <div className={`text-2xl font-black tracking-tight ${strong}`}>{value}</div>
-      <div className={`text-xs font-medium mt-1 ${muted}`}>{sub}</div>
-    </div>
-  );
-
   const sortButton = (key: SortKey, label: string) => (
     <button
+      type="button"
       onClick={() => setSortKey(key)}
-      className={`inline-flex items-center gap-1 ${sortKey === key ? 'text-indigo-500' : ''}`}
+      aria-pressed={sortKey === key}
+      className={cn('inline-flex items-center gap-1 bg-transparent border-none p-0 cursor-pointer uppercase tracking-[0.04em] text-xs font-bold',
+        sortKey === key ? cn(tn.text, 'underline underline-offset-4') : tn.hint)}
     >
       {label} <ArrowUpDown size={11} />
     </button>
@@ -98,332 +151,315 @@ export const OutboundAnalyticsPage: React.FC = () => {
 
   return (
     <AdminLayout>
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate(user?.role === 'client_admin' ? `/${clientId}/dashboard` : `/admin/clients/${clientId}`)}
-            className={`p-2 rounded-xl border transition-colors ${isDark ? 'border-slate-800 hover:bg-slate-800 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className={`text-2xl font-black tracking-tight ${strong}`}>AI Analytics</h1>
-            <p className={`text-sm font-medium ${muted}`}>
-              Real token usage and cost of the WhatsApp AI, per day and per conversation
-            </p>
+      <PageContainer>
+        <PageHeader
+          isDark={isDark}
+          eyebrow="Outbound · WhatsApp"
+          title={<>AI <Mark isDark={isDark}>Analytics</Mark></>}
+          description="Real token usage and cost of the WhatsApp AI, per day and per conversation."
+          actions={
+            <>
+              <IconButton isDark={isDark} label="Back"
+                onClick={() => navigate(user?.role === 'client_admin' ? `/${clientId}/dashboard` : `/admin/clients/${clientId}`)}>
+                <ArrowLeft size={18} />
+              </IconButton>
+              <Select isDark={isDark} aria-label="Date range" value={days} onChange={(e) => setDays(parseInt(e.target.value))} className="h-10">
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </Select>
+              <IconButton isDark={isDark} label="Refresh" onClick={fetchAnalytics} disabled={loading}>
+                <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+              </IconButton>
+            </>
+          }
+        />
+
+        <OutboundTabs />
+
+        {error && (
+          <div role="alert" className={cn('p-4 rounded-xl border text-sm font-semibold',
+            isDark ? 'bg-red-500/10 border-red-500/30 text-red-300' : 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]')}>{error}</div>
+        )}
+
+        {loading && !analytics ? (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
+            {Array.from({ length: 8 }).map((_, i) => <div key={i} className={cn('h-36 rounded-2xl', tn.subtle)} />)}
           </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <select
-            value={days}
-            onChange={(e) => setDays(parseInt(e.target.value))}
-            className={`px-3 py-2 rounded-xl border text-sm font-semibold ${isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-800'}`}
-          >
-            <option value={7}>Last 7 days</option>
-            <option value={30}>Last 30 days</option>
-            <option value={90}>Last 90 days</option>
-          </select>
-          <button
-            onClick={fetchAnalytics}
-            disabled={loading}
-            className={`p-2.5 rounded-xl border ${isDark ? 'border-slate-800 hover:bg-slate-800 text-slate-400' : 'border-slate-200 hover:bg-slate-100 text-slate-600'}`}
-          >
-            <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-      </div>
-
-      <OutboundTabs />
-
-      {error && <div className="mb-6 p-4 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 text-sm">{error}</div>}
-
-      {loading && !analytics ? (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 animate-pulse">
-          {Array.from({ length: 8 }).map((_, i) => <div key={i} className={`h-28 rounded-2xl ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`} />)}
-        </div>
-      ) : analytics && t && p && (
-        <div className="space-y-6">
-          {/* KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {kpi('Total AI cost', formatINR(t.cost_inr), <>{formatUSD(t.cost_usd)} · {t.llm_calls.toLocaleString()} LLM calls</>,
-              <IndianRupee size={18} className="text-emerald-500" />, isDark ? 'bg-emerald-500/10 border-emerald-500/20' : 'bg-emerald-50 border-emerald-200')}
-            {kpi('Tokens used', formatTokens(t.tokens_total),
-              <>{formatTokens(t.tokens_input)} input · {formatTokens(t.tokens_output)} output</>,
-              <Coins size={18} className="text-indigo-500" />, isDark ? 'bg-indigo-500/10 border-indigo-500/20' : 'bg-indigo-50 border-indigo-200')}
-            {kpi('Cached tokens', formatTokens(t.tokens_cache_read),
-              p.prompt_caching_supported ? <>{formatPercent(t.cache_hit_rate)} of input served from cache</> : <>Not supported by {p.llm_model}</>,
-              <Database size={18} className="text-sky-500" />, isDark ? 'bg-sky-500/10 border-sky-500/20' : 'bg-sky-50 border-sky-200')}
-            {kpi('Avg cost / conversation', formatINR(t.avg_cost_per_conversation_inr),
-              <>{formatINR(t.avg_cost_per_reply_inr)} per AI reply · {formatTokens(Math.round(t.avg_tokens_per_reply))} tokens/reply</>,
-              <Target size={18} className="text-amber-500" />, isDark ? 'bg-amber-500/10 border-amber-500/20' : 'bg-amber-50 border-amber-200')}
-            {kpi('Conversations', t.conversations.toLocaleString(), <>{t.active_last_24h} active in the last 24h</>,
-              <MessageSquare size={18} className="text-blue-500" />, isDark ? 'bg-blue-500/10 border-blue-500/20' : 'bg-blue-50 border-blue-200')}
-            {kpi('AI replies', t.ai_replies.toLocaleString(), <>{t.customer_messages.toLocaleString()} customer messages</>,
-              <Zap size={18} className="text-purple-500" />, isDark ? 'bg-purple-500/10 border-purple-500/20' : 'bg-purple-50 border-purple-200')}
-            {kpi('Avg reply time', `${t.avg_response_time.toFixed(1)}s`, <>From customer message to AI reply</>,
-              <Clock size={18} className="text-orange-500" />, isDark ? 'bg-orange-500/10 border-orange-500/20' : 'bg-orange-50 border-orange-200')}
-            {kpi('Knowledge search tokens', formatTokens(t.tokens_embedding), <>Embeddings · {formatINR(t.tokens_embedding / 1000 * p.inr_per_1k.embedding)}</>,
-              <Database size={18} className="text-teal-500" />, isDark ? 'bg-teal-500/10 border-teal-500/20' : 'bg-teal-50 border-teal-200')}
-          </div>
-
-          {t.tokens_untracked > 0 && (
-            <div className={`flex items-start gap-2 p-3 rounded-xl border text-xs ${isDark ? 'bg-slate-900 border-slate-800 text-slate-400' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
-              <Info size={14} className="mt-0.5 shrink-0" />
-              {formatTokens(t.tokens_untracked)} tokens were used before detailed tracking was added. They have no input/output split, so they're not included in the costs above.
-            </div>
-          )}
-
-          {/* Daily chart */}
-          <div className={card}>
-            <div className={`flex items-center justify-between border-b pb-3 mb-4 ${divider}`}>
-              <h2 className={`text-base font-extrabold ${strong}`}>Daily usage and cost</h2>
-              <span className={`text-xs ${muted}`}>Tokens (bars) · Cost in ₹ (line)</span>
-            </div>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke={isDark ? '#1e293b' : '#e2e8f0'} vertical={false} />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }} interval="preserveStartEnd" />
-                  <YAxis yAxisId="tokens" tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }} tickFormatter={(v) => formatTokens(v)} width={48} />
-                  <YAxis yAxisId="cost" orientation="right" tick={{ fontSize: 11, fill: isDark ? '#94a3b8' : '#64748b' }} tickFormatter={(v) => `₹${Number(v).toFixed(1)}`} width={52} />
-                  <Tooltip
-                    contentStyle={{ background: isDark ? '#0f172a' : '#fff', border: `1px solid ${isDark ? '#1e293b' : '#e2e8f0'}`, borderRadius: 12, fontSize: 12 }}
-                    formatter={(value: any, name: any) => name === 'Cost (₹)' ? [formatINR(Number(value)), name] : [formatTokens(Number(value)), name]}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar yAxisId="tokens" dataKey="tokens_input" name="Input tokens" stackId="t" fill="#6366f1" radius={[0, 0, 0, 0]} />
-                  <Bar yAxisId="tokens" dataKey="tokens_output" name="Output tokens" stackId="t" fill="#a855f7" />
-                  <Bar yAxisId="tokens" dataKey="tokens_cache_read" name="Cached tokens" stackId="t" fill="#0ea5e9" radius={[4, 4, 0, 0]} />
-                  <Line yAxisId="cost" type="monotone" dataKey="cost_inr" name="Cost (₹)" stroke="#10b981" strokeWidth={2} dot={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          {/* Leads, objections, tools */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className={card}>
-              <h2 className={`text-base font-extrabold border-b pb-3 mb-4 ${divider} ${strong}`}>Lead outcomes</h2>
-              <div className="space-y-2.5 text-sm">
-                {[
-                  ['Qualified', analytics.leads.qualified, 'bg-emerald-500'],
-                  ['In progress', analytics.leads.in_progress, 'bg-blue-500'],
-                  ['Not qualified', analytics.leads.not_qualified, 'bg-slate-400'],
-                  ['Opted out', analytics.leads.opted_out, 'bg-red-500'],
-                ].map(([label, value, color]) => {
-                  const total = Math.max(1, t.conversations);
-                  return (
-                    <div key={label as string}>
-                      <div className="flex justify-between text-xs font-semibold mb-1">
-                        <span className={muted}>{label}</span>
-                        <span className={strong}>{value as number}</span>
-                      </div>
-                      <div className={`h-2 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
-                        <div className={`h-full ${color}`} style={{ width: `${((value as number) / total) * 100}%` }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className={`grid grid-cols-2 gap-3 mt-5 pt-4 border-t text-xs ${divider}`}>
-                <div><div className={muted}>Qualification rate</div><div className={`text-lg font-black ${strong}`}>{formatPercent(analytics.leads.qualification_rate)}</div></div>
-                <div><div className={muted}>Avg lead score</div><div className={`text-lg font-black ${strong}`}>{analytics.leads.avg_score === null ? '—' : Math.round(analytics.leads.avg_score)}</div></div>
-                <div><div className={muted}>Asked for a human</div><div className={`text-lg font-black ${strong}`}>{analytics.leads.handoffs}</div></div>
-                <div><div className={muted}>Meetings booked</div><div className={`text-lg font-black ${strong}`}>{analytics.leads.meetings_booked}</div></div>
-              </div>
-              <p className={`text-[11px] mt-3 ${muted}`}>Status and score are the AI's evaluation against your Prompt / Instructions.</p>
+        ) : analytics && t && p && (
+          <>
+            {/* KPIs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <StatsCard title="Total AI cost" value={formatINR(t.cost_inr)} icon={IndianRupee}
+                description={`${formatUSD(t.cost_usd)} · ${t.llm_calls.toLocaleString()} LLM calls`} />
+              <StatsCard title="Tokens used" value={formatTokens(t.tokens_total)} icon={Coins}
+                description={`${formatTokens(t.tokens_input)} input · ${formatTokens(t.tokens_output)} output`} />
+              <StatsCard title="Cached tokens" value={formatTokens(t.tokens_cache_read)} icon={Database}
+                description={p.prompt_caching_supported ? `${formatPercent(t.cache_hit_rate)} of input served from cache` : `Not supported by ${p.llm_model}`} />
+              <StatsCard title="Avg cost / conversation" value={formatINR(t.avg_cost_per_conversation_inr)} icon={Target}
+                description={`${formatINR(t.avg_cost_per_reply_inr)} per reply · ${formatTokens(Math.round(t.avg_tokens_per_reply))} tokens/reply`} />
+              <StatsCard title="Conversations" value={t.conversations.toLocaleString()} icon={MessageSquare}
+                description={`${t.active_last_24h} active in the last 24h`} />
+              <StatsCard title="AI replies" value={t.ai_replies.toLocaleString()} icon={Zap}
+                description={`${t.customer_messages.toLocaleString()} customer messages`} />
+              <StatsCard title="Avg reply time" value={`${t.avg_response_time.toFixed(1)}s`} icon={Clock}
+                description="From customer message to AI reply" />
+              <StatsCard title="Knowledge search tokens" value={formatTokens(t.tokens_embedding)} icon={BookOpen}
+                description={`Embeddings · ${formatINR(t.tokens_embedding / 1000 * p.inr_per_1k.embedding)}`} />
             </div>
 
-            <div className={card}>
-              <h2 className={`text-base font-extrabold border-b pb-3 mb-4 flex items-center gap-2 ${divider} ${strong}`}>
-                <ShieldAlert size={16} className="text-amber-500" /> Objections raised
-              </h2>
-              {Object.keys(analytics.objections).length === 0 ? (
-                <p className={`text-sm py-6 text-center ${muted}`}>No objections detected yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {Object.entries(analytics.objections).sort((a, b) => b[1] - a[1]).map(([key, count]) => (
-                    <div key={key} className={`flex justify-between items-center py-2 border-b text-sm ${divider}`}>
-                      <span className={`font-semibold ${strong}`}>{OBJECTION_LABELS[key] || key}</span>
-                      <span className="font-mono font-bold text-amber-500">{count}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-              <p className={`text-[11px] mt-3 ${muted}`}>Counted once per conversation, as detected by the AI.</p>
-            </div>
-
-            <div className={card}>
-              <h2 className={`text-base font-extrabold border-b pb-3 mb-4 flex items-center gap-2 ${divider} ${strong}`}>
-                <Zap size={16} className="text-indigo-500" /> Tools used
-              </h2>
-              {Object.keys(analytics.tools).length === 0 ? (
-                <p className={`text-sm py-6 text-center ${muted}`}>No tools used yet.</p>
-              ) : (
-                <div className="space-y-2">
-                  {Object.entries(analytics.tools).sort((a, b) => b[1] - a[1]).map(([name, count]) => (
-                    <div key={name} className={`flex justify-between items-center py-2 border-b text-sm ${divider}`}>
-                      <span className={`font-semibold ${strong}`}>{toolLabel(name)}</span>
-                      <span className="font-mono font-bold text-indigo-500">{count}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Campaign breakdown */}
-          {analytics.campaigns.length > 0 && (
-            <div className={card}>
-              <h2 className={`text-base font-extrabold border-b pb-3 mb-4 flex items-center gap-2 ${divider} ${strong}`}>
-                <Megaphone size={16} className="text-purple-500" /> AI cost by campaign
-              </h2>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className={`text-left text-xs uppercase tracking-wider ${muted}`}>
-                      <th className="pb-2 font-bold">Campaign</th>
-                      <th className="pb-2 font-bold text-right">Conversations</th>
-                      <th className="pb-2 font-bold text-right">Qualified</th>
-                      <th className="pb-2 font-bold text-right">Tokens</th>
-                      <th className="pb-2 font-bold text-right">AI cost</th>
-                      <th className="pb-2 font-bold text-right">Per conversation</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {analytics.campaigns.map((c) => (
-                      <tr key={c.campaign_id} className={`border-t ${divider}`}>
-                        <td className={`py-2.5 font-semibold ${strong}`}>{c.campaign_name}</td>
-                        <td className="py-2.5 text-right font-mono">{c.conversations}</td>
-                        <td className="py-2.5 text-right font-mono text-emerald-500">{c.qualified}</td>
-                        <td className="py-2.5 text-right font-mono">{formatTokens(c.tokens)}</td>
-                        <td className="py-2.5 text-right font-mono font-bold">{formatINR(c.cost_inr)}</td>
-                        <td className={`py-2.5 text-right font-mono ${muted}`}>{formatINR(c.conversations ? c.cost_inr / c.conversations : 0)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* Per-conversation table */}
-          <div className={card}>
-            <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3 mb-4 ${divider}`}>
-              <h2 className={`text-base font-extrabold ${strong}`}>Token usage per conversation</h2>
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, phone or campaign..."
-                className={`px-3 py-2 rounded-xl border text-sm w-full sm:w-72 ${isDark ? 'bg-slate-950 border-slate-800 text-white placeholder-slate-500' : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'}`}
-              />
-            </div>
-            {rows.length === 0 ? (
-              <p className={`text-sm py-10 text-center ${muted}`}>No conversations yet.</p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm min-w-[980px]">
-                  <thead>
-                    <tr className={`text-left text-[11px] uppercase tracking-wider ${muted}`}>
-                      <th className="pb-2 font-bold">Lead</th>
-                      <th className="pb-2 font-bold">Campaign</th>
-                      <th className="pb-2 font-bold">Status</th>
-                      <th className="pb-2 font-bold">{sortButton('lead_score', 'Score')}</th>
-                      <th className="pb-2 font-bold text-right">{sortButton('ai_replies', 'Replies')}</th>
-                      <th className="pb-2 font-bold text-right">Input</th>
-                      <th className="pb-2 font-bold text-right">Output</th>
-                      <th className="pb-2 font-bold text-right">Cached</th>
-                      <th className="pb-2 font-bold text-right">{sortButton('tokens', 'Total')}</th>
-                      <th className="pb-2 font-bold text-right">{sortButton('cost_inr', 'Cost')}</th>
-                      <th className="pb-2 font-bold text-right">{sortButton('last_message_at', 'Last active')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => {
-                      const total = r.tokens_input + r.tokens_output + r.tokens_cache_read;
-                      return (
-                        <tr
-                          key={r.conversation_id}
-                          onClick={() => navigate(`/admin/clients/${clientId}/outbound/conversations/${r.conversation_id}`)}
-                          className={`border-t cursor-pointer transition-colors ${divider} ${isDark ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'}`}
-                        >
-                          <td className="py-2.5">
-                            <div className={`font-semibold ${strong}`}>{r.lead_name || 'Unknown lead'}</div>
-                            <div className={`text-xs font-mono ${muted}`}>{r.lead_phone || '—'}</div>
-                          </td>
-                          <td className={`py-2.5 text-xs ${muted}`}>{r.campaign_name}</td>
-                          <td className="py-2.5">
-                            <span className={`inline-flex px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${leadStatusClass(r.lead_status, isDark)}`}>
-                              {leadStatusLabel(r.lead_status)}
-                            </span>
-                          </td>
-                          <td className="py-2.5">
-                            {r.lead_score === null ? <span className={muted}>—</span> : (
-                              <div className="flex items-center gap-2">
-                                <div className={`w-12 h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-100'}`}>
-                                  <div className={`h-full ${scoreColor(r.lead_score)}`} style={{ width: `${r.lead_score}%` }} />
-                                </div>
-                                <span className="font-mono text-xs font-bold">{r.lead_score}</span>
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 text-right font-mono">{r.ai_replies}</td>
-                          <td className="py-2.5 text-right font-mono">{formatTokens(r.tokens_input)}</td>
-                          <td className="py-2.5 text-right font-mono">{formatTokens(r.tokens_output)}</td>
-                          <td className="py-2.5 text-right font-mono">{formatTokens(r.tokens_cache_read)}</td>
-                          <td className="py-2.5 text-right font-mono font-semibold">
-                            {formatTokens(total)}
-                            {r.tokens_untracked > 0 && <div className={`text-[10px] ${muted}`}>+{formatTokens(r.tokens_untracked)} untracked</div>}
-                          </td>
-                          <td className="py-2.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">{formatINR(r.cost_inr)}</td>
-                          <td className={`py-2.5 text-right text-xs ${muted}`}>{timeAgo(r.last_message_at)}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+            {t.tokens_untracked > 0 && (
+              <div className={cn('flex items-start gap-2 p-3 rounded-xl border text-xs', tn.card, tn.muted)}>
+                <Info size={14} className="mt-0.5 shrink-0" />
+                {formatTokens(t.tokens_untracked)} tokens were used before detailed tracking was added. They have no input/output split, so they're not included in the costs above.
               </div>
             )}
-          </div>
 
-          {/* Pricing */}
-          <div className={card}>
-            <h2 className={`text-base font-extrabold border-b pb-3 mb-4 flex items-center gap-2 ${divider} ${strong}`}>
-              <Info size={16} className="text-indigo-500" /> How cost is calculated
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-              <table className="w-full">
-                <thead>
-                  <tr className={`text-left text-[11px] uppercase tracking-wider ${muted}`}>
-                    <th className="pb-2 font-bold">Per 1,000 tokens</th>
-                    <th className="pb-2 font-bold text-right">USD</th>
-                    <th className="pb-2 font-bold text-right">INR</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {([
-                    ['Input', 'input'], ['Output', 'output'], ['Cached input', 'cache_read'], ['Knowledge search (embeddings)', 'embedding'],
-                  ] as const).map(([label, key]) => (
-                    <tr key={key} className={`border-t ${divider}`}>
-                      <td className={`py-2 ${strong}`}>{label}</td>
-                      <td className="py-2 text-right font-mono">${p.usd_per_1k[key]}</td>
-                      <td className="py-2 text-right font-mono">₹{p.inr_per_1k[key].toFixed(4)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className={`space-y-2 text-xs leading-relaxed ${muted}`}>
-                <p><span className={`font-semibold ${strong}`}>Model:</span> {p.llm_model} (replies) and {p.embedding_model} (knowledge search).</p>
-                <p><span className={`font-semibold ${strong}`}>Prices:</span> {p.source}.</p>
-                <p><span className={`font-semibold ${strong}`}>Exchange rate:</span> 1 USD = ₹{p.usd_inr_rate} (reference rate of {p.usd_inr_rate_date}).</p>
-                <p><span className={`font-semibold ${strong}`}>Token counts</span> come from Bedrock's usage report on every call, so they match AWS billing.</p>
-                <p>{p.note}</p>
+            {/* Daily chart */}
+            <Card isDark={isDark} className="p-5 gap-4">
+              <SectionTitle isDark={isDark} right={<span className={cn('text-xs', tn.hint)}>Tokens (bars) · Cost in ₹ (line)</span>}>
+                Daily usage and cost
+              </SectionTitle>
+              <div className="h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 4" stroke={chart.grid} vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 12, fill: chart.tick }} axisLine={false} tickLine={false} interval="preserveStartEnd" />
+                    <YAxis yAxisId="tokens" tick={{ fontSize: 12, fill: chart.tick }} axisLine={false} tickLine={false} tickFormatter={(v) => formatTokens(v)} width={48} />
+                    <YAxis yAxisId="cost" orientation="right" tick={{ fontSize: 12, fill: chart.tick }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${Number(v).toFixed(1)}`} width={52} />
+                    <Tooltip cursor={{ fill: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)' }} content={<ChartTooltip isDark={isDark} />} />
+                    <Legend wrapperStyle={{ fontSize: 12.5, color: isDark ? '#D4D4D4' : '#333333' }} iconType="circle" iconSize={9} />
+                    <Bar yAxisId="tokens" dataKey="tokens_input" name="Input tokens" stackId="t" fill={chart.input} />
+                    <Bar yAxisId="tokens" dataKey="tokens_output" name="Output tokens" stackId="t" fill={chart.output} />
+                    <Bar yAxisId="tokens" dataKey="tokens_cache_read" name="Cached tokens" stackId="t" fill={chart.cached} radius={[4, 4, 0, 0]} />
+                    <Line yAxisId="cost" type="monotone" dataKey="cost_inr" name="Cost (₹)" stroke={chart.cost} strokeWidth={2.5} dot={false}
+                      activeDot={{ r: 5, stroke: isDark ? '#171717' : '#FFFFFF', strokeWidth: 2, fill: chart.cost }} />
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
+            </Card>
+
+            {/* Leads, objections, tools */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <Card isDark={isDark} className="p-5 gap-4">
+                <SectionTitle isDark={isDark} icon={<Target size={16} />}>Lead outcomes</SectionTitle>
+                <div className="flex flex-col gap-2.5 text-sm">
+                  {[
+                    ['Qualified', analytics.leads.qualified, 'bg-[#16A34A]'],
+                    ['In progress', analytics.leads.in_progress, isDark ? 'bg-white' : 'bg-[#0A0A0A]'],
+                    ['Not qualified', analytics.leads.not_qualified, isDark ? 'bg-neutral-500' : 'bg-[#A3A3A3]'],
+                    ['Opted out', analytics.leads.opted_out, 'bg-[#DC2626]'],
+                  ].map(([label, value, color]) => {
+                    const total = Math.max(1, t.conversations);
+                    return (
+                      <div key={label as string}>
+                        <div className="flex justify-between text-xs font-semibold mb-1">
+                          <span className={tn.muted}>{label}</span>
+                          <span className={tn.text}>{value as number}</span>
+                        </div>
+                        <div className={cn('h-2 rounded-full overflow-hidden', tn.subtle)}>
+                          <div className={cn('h-full rounded-full', color as string)} style={{ width: `${((value as number) / total) * 100}%` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className={cn('grid grid-cols-2 gap-3 pt-4 border-t text-xs', divider)}>
+                  {([
+                    ['Qualification rate', formatPercent(analytics.leads.qualification_rate)],
+                    ['Avg lead score', analytics.leads.avg_score === null ? '—' : Math.round(analytics.leads.avg_score)],
+                    ['Asked for a human', analytics.leads.handoffs],
+                    ['Meetings booked', analytics.leads.meetings_booked],
+                  ] as const).map(([label, value]) => (
+                    <div key={label}>
+                      <div className={tn.hint}>{label}</div>
+                      <div className={cn('text-lg font-extrabold', tn.text)}>{value}</div>
+                    </div>
+                  ))}
+                </div>
+                <p className={cn('m-0 text-[11.5px]', tn.hint)}>Status and score are the AI's evaluation against your Prompt / Instructions.</p>
+              </Card>
+
+              <Card isDark={isDark} className="p-5 gap-4">
+                <SectionTitle isDark={isDark} icon={<ShieldAlert size={16} />}>Objections raised</SectionTitle>
+                {Object.keys(analytics.objections).length === 0 ? (
+                  <p className={cn('m-0 text-sm py-6 text-center', tn.muted)}>No objections detected yet.</p>
+                ) : (
+                  <div className="flex flex-col">
+                    {Object.entries(analytics.objections).sort((a, b) => b[1] - a[1]).map(([key, count]) => (
+                      <div key={key} className={cn('flex justify-between items-center py-2 border-b last:border-b-0 text-sm', divider)}>
+                        <span className={cn('font-semibold', tn.text)}>{OBJECTION_LABELS[key] || key}</span>
+                        <StatusPill isDark={isDark} tone="amber" className="h-6 font-techmono">{count}</StatusPill>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <p className={cn('m-0 text-[11.5px]', tn.hint)}>Counted once per conversation, as detected by the AI.</p>
+              </Card>
+
+              <Card isDark={isDark} className="p-5 gap-4">
+                <SectionTitle isDark={isDark} icon={<Zap size={16} />}>Tools used</SectionTitle>
+                {Object.keys(analytics.tools).length === 0 ? (
+                  <p className={cn('m-0 text-sm py-6 text-center', tn.muted)}>No tools used yet.</p>
+                ) : (
+                  <div className="flex flex-col">
+                    {Object.entries(analytics.tools).sort((a, b) => b[1] - a[1]).map(([name, count]) => (
+                      <div key={name} className={cn('flex justify-between items-center py-2 border-b last:border-b-0 text-sm', divider)}>
+                        <span className={cn('font-semibold', tn.text)}>{toolLabel(name)}</span>
+                        <StatusPill isDark={isDark} tone="soft" className="h-6 font-techmono">{count}</StatusPill>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
             </div>
-          </div>
-        </div>
-      )}
+
+            {/* Campaign breakdown */}
+            {analytics.campaigns.length > 0 && (
+              <div className="flex flex-col gap-3">
+                <SmallLabel isDark={isDark} className="flex items-center gap-1.5"><Megaphone size={13} /> AI cost by campaign</SmallLabel>
+                <TableCard isDark={isDark}>
+                  <Table>
+                    <thead>
+                      <tr>
+                        <Th isDark={isDark}>Campaign</Th>
+                        <Th isDark={isDark} className="text-right">Conversations</Th>
+                        <Th isDark={isDark} className="text-right">Qualified</Th>
+                        <Th isDark={isDark} className="text-right">Tokens</Th>
+                        <Th isDark={isDark} className="text-right">AI cost</Th>
+                        <Th isDark={isDark} className="text-right">Per conversation</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.campaigns.map((c) => (
+                        <tr key={c.campaign_id} className={trClass(isDark)}>
+                          <Td isDark={isDark} className="font-semibold">{c.campaign_name}</Td>
+                          <Td isDark={isDark} className="text-right font-techmono">{c.conversations}</Td>
+                          <Td isDark={isDark} className="text-right font-techmono">{c.qualified}</Td>
+                          <Td isDark={isDark} className="text-right font-techmono">{formatTokens(c.tokens)}</Td>
+                          <Td isDark={isDark} className="text-right font-techmono font-bold">{formatINR(c.cost_inr)}</Td>
+                          <Td isDark={isDark} className={cn('text-right font-techmono', tn.muted)}>{formatINR(c.conversations ? c.cost_inr / c.conversations : 0)}</Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </TableCard>
+              </div>
+            )}
+
+            {/* Per-conversation table */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <SmallLabel isDark={isDark}>Token usage per conversation</SmallLabel>
+                <SearchField isDark={isDark} className="w-full sm:w-80" label="Search conversations"
+                  placeholder="Search name, phone or campaign..." value={search} onChange={setSearch} />
+              </div>
+              {rows.length === 0 ? (
+                <Card isDark={isDark}><p className={cn('m-0 text-sm py-6 text-center', tn.muted)}>No conversations yet.</p></Card>
+              ) : (
+                <TableCard isDark={isDark}>
+                  <Table className="min-w-[980px]">
+                    <thead>
+                      <tr>
+                        <Th isDark={isDark}>Lead</Th>
+                        <Th isDark={isDark}>Campaign</Th>
+                        <Th isDark={isDark}>Status</Th>
+                        <Th isDark={isDark}>{sortButton('lead_score', 'Score')}</Th>
+                        <Th isDark={isDark} className="text-right">{sortButton('ai_replies', 'Replies')}</Th>
+                        <Th isDark={isDark} className="text-right">Input</Th>
+                        <Th isDark={isDark} className="text-right">Output</Th>
+                        <Th isDark={isDark} className="text-right">Cached</Th>
+                        <Th isDark={isDark} className="text-right">{sortButton('tokens', 'Total')}</Th>
+                        <Th isDark={isDark} className="text-right">{sortButton('cost_inr', 'Cost')}</Th>
+                        <Th isDark={isDark} className="text-right">{sortButton('last_message_at', 'Last active')}</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((r) => {
+                        const total = r.tokens_input + r.tokens_output + r.tokens_cache_read;
+                        return (
+                          <tr
+                            key={r.conversation_id}
+                            onClick={() => navigate(`/admin/clients/${clientId}/outbound/conversations/${r.conversation_id}`)}
+                            className={trClass(isDark, true)}
+                          >
+                            <Td isDark={isDark}>
+                              <div className="font-semibold">{r.lead_name || 'Unknown lead'}</div>
+                              <Mono isDark={isDark}>{r.lead_phone || '—'}</Mono>
+                            </Td>
+                            <Td isDark={isDark} className={cn('text-xs', tn.muted)}>{r.campaign_name}</Td>
+                            <Td isDark={isDark}>
+                              <StatusPill isDark={isDark} tone={outboundLeadTone(r.lead_status)} className="h-6 text-[11px]">
+                                {leadStatusLabel(r.lead_status)}
+                              </StatusPill>
+                            </Td>
+                            <Td isDark={isDark}>
+                              {r.lead_score === null ? <span className={tn.muted}>—</span> : (
+                                <div className="flex items-center gap-2">
+                                  <div className={cn('w-12 h-1.5 rounded-full overflow-hidden', tn.subtle)}>
+                                    <div className={cn('h-full', scoreColor(r.lead_score))} style={{ width: `${r.lead_score}%` }} />
+                                  </div>
+                                  <span className="font-techmono text-xs font-bold">{r.lead_score}</span>
+                                </div>
+                              )}
+                            </Td>
+                            <Td isDark={isDark} className="text-right font-techmono">{r.ai_replies}</Td>
+                            <Td isDark={isDark} className="text-right font-techmono">{formatTokens(r.tokens_input)}</Td>
+                            <Td isDark={isDark} className="text-right font-techmono">{formatTokens(r.tokens_output)}</Td>
+                            <Td isDark={isDark} className="text-right font-techmono">{formatTokens(r.tokens_cache_read)}</Td>
+                            <Td isDark={isDark} className="text-right font-techmono font-semibold">
+                              {formatTokens(total)}
+                              {r.tokens_untracked > 0 && <div className={cn('text-[10.5px] font-medium', tn.hint)}>+{formatTokens(r.tokens_untracked)} untracked</div>}
+                            </Td>
+                            <Td isDark={isDark} className="text-right font-techmono font-bold">{formatINR(r.cost_inr)}</Td>
+                            <Td isDark={isDark} className={cn('text-right text-xs', tn.muted)}>{timeAgo(r.last_message_at)}</Td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </Table>
+                </TableCard>
+              )}
+            </div>
+
+            {/* Pricing */}
+            <Card isDark={isDark} className="p-5 gap-4">
+              <SectionTitle isDark={isDark} icon={<Info size={16} />}>How cost is calculated</SectionTitle>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
+                <div className={cn('rounded-xl border overflow-hidden', tn.border)}>
+                  <Table>
+                    <thead>
+                      <tr>
+                        <Th isDark={isDark}>Per 1,000 tokens</Th>
+                        <Th isDark={isDark} className="text-right">USD</Th>
+                        <Th isDark={isDark} className="text-right">INR</Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {([
+                        ['Input', 'input'], ['Output', 'output'], ['Cached input', 'cache_read'], ['Knowledge search (embeddings)', 'embedding'],
+                      ] as const).map(([label, key]) => (
+                        <tr key={key} className={trClass(isDark)}>
+                          <Td isDark={isDark} className="py-2.5">{label}</Td>
+                          <Td isDark={isDark} className="py-2.5 text-right font-techmono">${p.usd_per_1k[key]}</Td>
+                          <Td isDark={isDark} className="py-2.5 text-right font-techmono">₹{p.inr_per_1k[key].toFixed(4)}</Td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                </div>
+                <div className={cn('flex flex-col gap-2 text-xs leading-relaxed', tn.muted)}>
+                  <p className="m-0"><span className={cn('font-bold', tn.text)}>Model:</span> {p.llm_model} (replies) and {p.embedding_model} (knowledge search).</p>
+                  <p className="m-0"><span className={cn('font-bold', tn.text)}>Prices:</span> {p.source}.</p>
+                  <p className="m-0"><span className={cn('font-bold', tn.text)}>Exchange rate:</span> 1 USD = ₹{p.usd_inr_rate} (reference rate of {p.usd_inr_rate_date}).</p>
+                  <p className="m-0"><span className={cn('font-bold', tn.text)}>Token counts</span> come from Bedrock's usage report on every call, so they match AWS billing.</p>
+                  <p className="m-0">{p.note}</p>
+                </div>
+              </div>
+            </Card>
+          </>
+        )}
+      </PageContainer>
     </AdminLayout>
   );
 };

@@ -2,78 +2,51 @@ import React from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Megaphone, Cpu, Package, Calendar, MessageSquare, BarChart3 } from 'lucide-react';
 import { useAdminTheme } from '../../../contexts/AdminThemeContext';
+import { cn } from '../../../utils/cn';
 
+/**
+ * Sub-navigation for the outbound (WhatsApp) section, in the admin black/white design:
+ * a bordered card holding rounded chips; the active chip is solid black (white in dark mode).
+ */
 export const OutboundTabs: React.FC = () => {
   const { clientId } = useParams<{ clientId: string }>();
   const location = useLocation();
   const { isDark } = useAdminTheme();
 
+  const base = `/admin/clients/${clientId}/outbound`;
   const tabs = [
-    {
-      name: 'Campaigns',
-      path: `/admin/clients/${clientId}/outbound`,
-      icon: Megaphone,
-      exact: true,
-    },
-    {
-      name: 'AI Settings',
-      path: `/admin/clients/${clientId}/outbound/ai-settings`,
-      icon: Cpu,
-    },
-    {
-      name: 'Products',
-      path: `/admin/clients/${clientId}/outbound/products`,
-      icon: Package,
-    },
-    {
-      name: 'Calendar Integration',
-      path: `/admin/clients/${clientId}/outbound/calendar`,
-      icon: Calendar,
-    },
-    {
-      name: 'Conversations',
-      path: `/admin/clients/${clientId}/outbound/conversations`,
-      icon: MessageSquare,
-    },
-    {
-      name: 'AI Analytics',
-      path: `/admin/clients/${clientId}/outbound/analytics`,
-      icon: BarChart3,
-    },
+    { name: 'Campaigns', path: base, icon: Megaphone, exact: true },
+    { name: 'AI Settings', path: `${base}/ai-settings`, icon: Cpu },
+    { name: 'Products', path: `${base}/products`, icon: Package },
+    { name: 'Calendar', path: `${base}/calendar`, icon: Calendar },
+    { name: 'Conversations', path: `${base}/conversations`, icon: MessageSquare },
+    { name: 'AI Analytics', path: `${base}/analytics`, icon: BarChart3 },
   ];
 
-  const isActive = (tabPath: string, exact?: boolean) => {
-    if (exact) {
-      return location.pathname === tabPath;
-    }
-    return location.pathname.startsWith(tabPath);
-  };
+  // "Campaigns" also stays active on campaign create/detail pages.
+  const isActive = (path: string, exact?: boolean) =>
+    exact
+      ? location.pathname === path || location.pathname.startsWith(`${base}/campaigns`)
+      : location.pathname.startsWith(path);
 
   return (
-    <div className={`mb-6 p-1.5 rounded-2xl border overflow-x-auto scrollbar-none transition-colors duration-200 ${
-      isDark
-        ? 'bg-slate-900/90 border-slate-800'
-        : 'bg-slate-100/80 border-slate-200/80'
-    }`}>
-      <nav className="flex items-center gap-1.5 min-w-max" aria-label="Outbound Tabs">
-        {tabs.map((tab) => {
-          const active = isActive(tab.path, tab.exact);
-          const Icon = tab.icon;
-
+    <div className={cn('p-1.5 rounded-2xl border overflow-x-auto scrollbar-none font-jakarta',
+      isDark ? 'bg-neutral-900 border-neutral-800' : 'bg-white border-[#E5E5E5]')}>
+      <nav className="flex items-center gap-1 min-w-max" aria-label="Outbound sections">
+        {tabs.map(({ name, path, icon: Icon, exact }) => {
+          const active = isActive(path, exact);
           return (
             <Link
-              key={tab.name}
-              to={tab.path}
-              className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl text-sm transition-all duration-200 whitespace-nowrap ${
+              key={name}
+              to={path}
+              aria-current={active ? 'page' : undefined}
+              className={cn('inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-xl text-[13px] font-bold whitespace-nowrap no-underline transition-colors',
                 active
-                  ? 'bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-md shadow-blue-500/25'
-                  : isDark
-                  ? 'text-slate-400 hover:text-white hover:bg-slate-800/80 font-semibold'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 font-semibold'
-              }`}
+                  ? (isDark ? 'bg-white text-black' : 'bg-[#0A0A0A] text-white')
+                  : (isDark ? 'text-neutral-400 hover:text-white hover:bg-neutral-800' : 'text-[#525252] hover:text-[#0A0A0A] hover:bg-[#F2F2F2]'))}
             >
-              <Icon size={18} className={active ? 'text-white' : isDark ? 'text-slate-400' : 'text-slate-500'} />
-              <span>{tab.name}</span>
+              <Icon size={16} strokeWidth={2} aria-hidden="true" />
+              {name}
             </Link>
           );
         })}

@@ -1,11 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Save, Bot, ShieldAlert, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Save, Bot, ShieldAlert, CheckCircle2, Cpu } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/AdminLayout';
 import { OutboundTabs } from '../../../components/admin/outbound/OutboundTabs';
 import { useAdminTheme } from '../../../contexts/AdminThemeContext';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
 import { getAISettings, updateAISettings, OutboundAISettings } from '../../../services/outboundAIService';
+import {
+  PageContainer, PageHeader, Mark, Card, CardHeader, Field, Input, Textarea, Select, Button, Switch, Hint, tone,
+} from '../../../components/admin/ui/kit';
+import { cn } from '../../../utils/cn';
 
 const MAX_INSTRUCTIONS_LENGTH = 6000;
 
@@ -88,26 +92,23 @@ export const AISettingsPage: React.FC = () => {
     });
   };
 
-  const cardClass = `rounded-2xl border p-6 backdrop-blur-sm ${
-    isDark ? 'bg-slate-800/80 border-slate-700/50 text-white' : 'bg-white border-gray-200 text-gray-900'
-  }`;
+  const t = tone(isDark);
+  const instructionsLength = settings?.agent_instructions?.length || 0;
 
-  const inputClass = `w-full px-4 py-2.5 rounded-xl border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500 ${
-    isDark
-      ? 'bg-slate-900 border-slate-700 text-white placeholder-slate-500'
-      : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-400'
-  }`;
-
-  const labelClass = `block text-xs font-semibold uppercase tracking-wider mb-2 ${
-    isDark ? 'text-slate-400' : 'text-gray-500'
-  }`;
+  const capabilities: { key: keyof OutboundAISettings; title: string; help: string }[] = [
+    { key: 'enable_scheduling', title: 'Meeting Scheduling', help: 'Allow agent to check and book slots' },
+    { key: 'enable_product_search', title: 'Product Search', help: 'Allow agent to query catalog inventory' },
+    { key: 'enable_knowledge_search', title: 'Document RAG Search', help: 'Search company files for grounding answers' },
+  ];
 
   return (
     <AdminLayout>
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
-        <div className="flex items-center gap-4">
-          <button
+      <PageContainer>
+        <div>
+          <Button
+            isDark={isDark}
+            variant="ghost"
+            className="min-h-[36px] -ml-2.5"
             onClick={() => {
               if (user?.role === 'client_admin') {
                 navigate(`/${clientId}/dashboard`);
@@ -115,251 +116,203 @@ export const AISettingsPage: React.FC = () => {
                 navigate(`/admin/clients/${clientId}`);
               }
             }}
-            className={`p-2 rounded-lg transition-colors ${
-              isDark ? 'hover:bg-slate-700 text-slate-400' : 'hover:bg-gray-100 text-gray-500'
-            }`}
           >
-            <ArrowLeft size={20} />
-          </button>
-          <div>
-            <h1 className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              Outbound AI Settings
-            </h1>
-            <p className={`text-sm ${isDark ? 'text-slate-400' : 'text-gray-500'}`}>
-              Configure voice identity, tone parameters, and capability modules
-            </p>
+            <ArrowLeft size={16} /> Back
+          </Button>
+        </div>
+
+        <PageHeader
+          isDark={isDark}
+          eyebrow="Outbound · WhatsApp"
+          eyebrowIcon={<Cpu size={13} aria-hidden="true" />}
+          title={<>Outbound <Mark isDark={isDark}>AI settings</Mark></>}
+          description="Configure voice identity, tone parameters, and capability modules"
+        />
+
+        <OutboundTabs />
+
+        {/* Messages */}
+        {success && (
+          <div role="status" className={cn('px-4 py-3 rounded-xl border text-sm font-semibold flex items-center gap-2',
+            isDark ? 'bg-green-500/10 text-green-300 border-green-500/30' : 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]')}>
+            <CheckCircle2 size={18} aria-hidden="true" />
+            <span>{success}</span>
           </div>
-        </div>
-      </div>
+        )}
+        {error && (
+          <div role="alert" className={cn('px-4 py-3 rounded-xl border text-sm font-semibold flex items-center gap-2',
+            isDark ? 'bg-red-500/10 text-red-300 border-red-500/30' : 'bg-[#FEE2E2] text-[#991B1B] border-[#FECACA]')}>
+            <ShieldAlert size={18} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
 
-      {/* Tabs */}
-      <OutboundTabs />
-
-      {/* Messages */}
-      {success && (
-        <div className="mb-6 p-4 bg-green-500/10 border border-green-500/20 text-green-400 rounded-xl text-sm flex items-center gap-2">
-          <CheckCircle2 size={18} />
-          <span>{success}</span>
-        </div>
-      )}
-      {error && (
-        <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 text-red-400 rounded-xl text-sm flex items-center gap-2">
-          <ShieldAlert size={18} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="animate-spin h-8 w-8 border-4 border-indigo-500 border-t-transparent rounded-full" />
-        </div>
-      ) : (
-        settings && (
-          <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Left/Middle panels: settings fields */}
-            <div className="lg:col-span-2 space-y-6">
-              <div className={cardClass}>
-                <div className="flex items-center gap-2 border-b pb-4 mb-6 border-slate-700/50">
-                  <Bot className="text-indigo-500" size={20} />
-                  <h2 className="text-lg font-bold">Agent Persona Configuration</h2>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className={labelClass}>Agent Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={settings.ai_name}
-                      onChange={(e) => handleChange('ai_name', e.target.value)}
-                      className={inputClass}
-                      placeholder="e.g. Sarah Jennings"
-                    />
-                  </div>
-                  <div>
-                    <label className={labelClass}>Primary Language</label>
-                    <select
-                      value={settings.primary_language}
-                      onChange={(e) => handleChange('primary_language', e.target.value)}
-                      className={inputClass}
-                    >
-                      <option value="en">English (US)</option>
-                      <option value="es">Spanish</option>
-                      <option value="fr">French</option>
-                      <option value="de">German</option>
-                      <option value="pt">Portuguese</option>
-                      <option value="hi">Hindi</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Sales Tone</label>
-                    <select
-                      value={settings.sales_tone}
-                      onChange={(e) => handleChange('sales_tone', e.target.value)}
-                      className={inputClass}
-                    >
-                      <option value="Professional and informative">Professional and informative</option>
-                      <option value="Friendly, conversational and warm">Friendly, conversational and warm</option>
-                      <option value="Direct, assertive and value-driven">Direct, assertive and value-driven</option>
-                      <option value="Consultative, analytical and helper-driven">Consultative, analytical and helper-driven</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className={labelClass}>Conversation Style</label>
-                    <input
-                      type="text"
-                      value={settings.conversation_style}
-                      onChange={(e) => handleChange('conversation_style', e.target.value)}
-                      className={inputClass}
-                      placeholder="e.g. Natural text flow with occasional emoji"
-                    />
-                  </div>
-                </div>
-
-                <div className="mt-6">
-                  <label className={labelClass}>Target Audience Profile</label>
-                  <input
-                    type="text"
-                    value={settings.target_audience}
-                    onChange={(e) => handleChange('target_audience', e.target.value)}
-                    className={inputClass}
-                    placeholder="e.g. Small business owners seeking CRM solutions"
+        {loading ? (
+          <div className="flex items-center justify-center py-20" aria-label="Loading AI settings">
+            <div className={cn('animate-spin h-8 w-8 border-4 border-t-transparent rounded-full', isDark ? 'border-white' : 'border-[#111111]')} />
+          </div>
+        ) : (
+          settings && (
+            <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+              {/* Left/Middle panels: settings fields */}
+              <div className="lg:col-span-2 flex flex-col gap-6 min-w-0">
+                <Card isDark={isDark}>
+                  <CardHeader
+                    isDark={isDark}
+                    title={<span className="flex items-center gap-2"><Bot size={18} aria-hidden="true" /> Agent Persona Configuration</span>}
+                    help="Who the WhatsApp agent is and how it talks to your leads."
                   />
-                </div>
 
-                <div className="mt-6">
-                  <div className="flex items-baseline justify-between">
-                    <label className={labelClass}>Prompt / Instructions</label>
-                    <span className={`text-[10px] ${
-                      (settings.agent_instructions?.length || 0) > MAX_INSTRUCTIONS_LENGTH * 0.9
-                        ? 'text-amber-500'
-                        : 'text-slate-400'
-                    }`}>
-                      {settings.agent_instructions?.length || 0} / {MAX_INSTRUCTIONS_LENGTH}
-                    </span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <Field isDark={isDark} label="Agent Name" htmlFor="ai-name" required>
+                      <Input
+                        isDark={isDark}
+                        id="ai-name"
+                        type="text"
+                        required
+                        value={settings.ai_name}
+                        onChange={(e) => handleChange('ai_name', e.target.value)}
+                        placeholder="e.g. Sarah Jennings"
+                      />
+                    </Field>
+                    <Field isDark={isDark} label="Primary Language" htmlFor="ai-language">
+                      <Select
+                        isDark={isDark}
+                        id="ai-language"
+                        value={settings.primary_language}
+                        onChange={(e) => handleChange('primary_language', e.target.value)}
+                        className="w-full h-[46px]"
+                      >
+                        <option value="en">English (US)</option>
+                        <option value="es">Spanish</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
+                        <option value="pt">Portuguese</option>
+                        <option value="hi">Hindi</option>
+                      </Select>
+                    </Field>
+                    <Field isDark={isDark} label="Sales Tone" htmlFor="ai-tone">
+                      <Select
+                        isDark={isDark}
+                        id="ai-tone"
+                        value={settings.sales_tone}
+                        onChange={(e) => handleChange('sales_tone', e.target.value)}
+                        className="w-full h-[46px]"
+                      >
+                        <option value="Professional and informative">Professional and informative</option>
+                        <option value="Friendly, conversational and warm">Friendly, conversational and warm</option>
+                        <option value="Direct, assertive and value-driven">Direct, assertive and value-driven</option>
+                        <option value="Consultative, analytical and helper-driven">Consultative, analytical and helper-driven</option>
+                      </Select>
+                    </Field>
+                    <Field isDark={isDark} label="Conversation Style" htmlFor="ai-style">
+                      <Input
+                        isDark={isDark}
+                        id="ai-style"
+                        type="text"
+                        value={settings.conversation_style}
+                        onChange={(e) => handleChange('conversation_style', e.target.value)}
+                        placeholder="e.g. Natural text flow with occasional emoji"
+                      />
+                    </Field>
                   </div>
-                  <textarea
-                    rows={14}
+
+                  <Field isDark={isDark} label="Target Audience Profile" htmlFor="ai-audience">
+                    <Input
+                      isDark={isDark}
+                      id="ai-audience"
+                      type="text"
+                      value={settings.target_audience}
+                      onChange={(e) => handleChange('target_audience', e.target.value)}
+                      placeholder="e.g. Small business owners seeking CRM solutions"
+                    />
+                  </Field>
+
+                  <Field
+                    isDark={isDark}
+                    htmlFor="ai-instructions"
                     required
-                    maxLength={MAX_INSTRUCTIONS_LENGTH}
-                    value={settings.agent_instructions || ''}
-                    onChange={(e) => handleChange('agent_instructions', e.target.value)}
-                    className={`${inputClass} resize-y font-mono text-xs leading-relaxed`}
-                    placeholder={INSTRUCTIONS_PLACEHOLDER}
-                  />
-                  <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
-                    The main instruction for the WhatsApp AI: who it is, the conversation flow, which questions to
-                    ask and how to qualify a lead. Company facts are answered from your uploaded knowledge base, and
-                    products or meetings are only looked up when the customer asks for them. Shorter, clear
-                    instructions use fewer tokens per message.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Right panel: toggles and bounds */}
-            <div className="space-y-6">
-              {/* Toggles */}
-              <div className={cardClass}>
-                <div className="flex items-center gap-2 border-b pb-4 mb-6 border-slate-700/50">
-                  <Bot className="text-indigo-500" size={20} />
-                  <h2 className="text-lg font-bold">Capabilities & Limits</h2>
-                </div>
-
-                <div className="space-y-5">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-sm">Meeting Scheduling</h3>
-                      <p className="text-xs text-slate-400">Allow agent to check and book slots</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggle('enable_scheduling')}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${
-                        settings.enable_scheduling ? 'bg-indigo-600' : 'bg-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200 ${
-                          settings.enable_scheduling ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-sm">Product Search</h3>
-                      <p className="text-xs text-slate-400">Allow agent to query catalog inventory</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggle('enable_product_search')}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${
-                        settings.enable_product_search ? 'bg-indigo-600' : 'bg-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200 ${
-                          settings.enable_product_search ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-sm">Document RAG Search</h3>
-                      <p className="text-xs text-slate-400">Search company files for grounding answers</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggle('enable_knowledge_search')}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 ${
-                        settings.enable_knowledge_search ? 'bg-indigo-600' : 'bg-slate-600'
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform duration-200 ${
-                          settings.enable_knowledge_search ? 'translate-x-6' : 'translate-x-1'
-                        }`}
-                      />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-8 border-t border-slate-700/50 pt-6">
-                  <label className={labelClass}>Maximum Response Length</label>
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="number"
-                      min={50}
-                      max={1500}
-                      value={settings.max_response_length}
-                      onChange={(e) => handleChange('max_response_length', parseInt(e.target.value))}
-                      className={inputClass}
+                    label={(
+                      <span className="flex items-baseline justify-between gap-3 w-full">
+                        <span>Prompt / Instructions</span>
+                        <span className={cn('text-[11.5px] font-semibold ml-auto',
+                          instructionsLength > MAX_INSTRUCTIONS_LENGTH * 0.9 ? (isDark ? 'text-amber-300' : 'text-[#92400E]') : t.hint)}>
+                          {instructionsLength} / {MAX_INSTRUCTIONS_LENGTH}
+                        </span>
+                      </span>
+                    )}
+                    hint={(
+                      <>
+                        The main instruction for the WhatsApp AI: who it is, the conversation flow, which questions to
+                        ask and how to qualify a lead. Company facts are answered from your uploaded knowledge base, and
+                        products or meetings are only looked up when the customer asks for them. Shorter, clear
+                        instructions use fewer tokens per message.
+                      </>
+                    )}
+                  >
+                    <Textarea
+                      isDark={isDark}
+                      id="ai-instructions"
+                      rows={14}
+                      required
+                      maxLength={MAX_INSTRUCTIONS_LENGTH}
+                      value={settings.agent_instructions || ''}
+                      onChange={(e) => handleChange('agent_instructions', e.target.value)}
+                      className="font-techmono text-xs leading-relaxed"
+                      placeholder={INSTRUCTIONS_PLACEHOLDER}
                     />
-                    <span className="text-xs text-slate-400">characters</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400 mt-2">
-                    Prevents AI from generating overly long paragraphs in WhatsApp chats. Recommended limit: 400-600.
-                  </p>
-                </div>
+                  </Field>
+                </Card>
               </div>
 
-              {/* Submit button */}
-              <button
-                type="submit"
-                disabled={saving}
-                className="w-full flex items-center justify-center gap-2 py-3.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 disabled:opacity-50 text-white font-medium rounded-xl text-sm transition-all shadow-lg shadow-indigo-500/20"
-              >
-                <Save size={18} />
-                {saving ? 'Saving changes...' : 'Save AI Configuration'}
-              </button>
-            </div>
-          </form>
-        )
-      )}
+              {/* Right panel: toggles and bounds */}
+              <div className="flex flex-col gap-6 min-w-0">
+                <Card isDark={isDark}>
+                  <CardHeader isDark={isDark} title="Capabilities & Limits" help="Choose what the agent may do on its own." />
+
+                  <div className="flex flex-col gap-4">
+                    {capabilities.map(({ key, title, help }) => (
+                      <div key={key} className="flex items-center justify-between gap-4">
+                        <div className="min-w-0">
+                          <h3 className={cn('m-0 font-bold text-sm', t.text)}>{title}</h3>
+                          <p className={cn('m-0 text-xs mt-0.5', t.muted)}>{help}</p>
+                        </div>
+                        <Switch isDark={isDark} on={!!settings[key]} onToggle={() => handleToggle(key)} label={title} />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className={cn('border-t pt-5', t.border)}>
+                    <Field isDark={isDark} label="Maximum Response Length" htmlFor="ai-max-length">
+                      <div className="flex items-center gap-3">
+                        <Input
+                          isDark={isDark}
+                          id="ai-max-length"
+                          type="number"
+                          min={50}
+                          max={1500}
+                          value={settings.max_response_length}
+                          onChange={(e) => handleChange('max_response_length', parseInt(e.target.value))}
+                        />
+                        <span className={cn('text-xs font-semibold', t.muted)}>characters</span>
+                      </div>
+                    </Field>
+                    <Hint isDark={isDark} className="mt-2">
+                      Prevents AI from generating overly long paragraphs in WhatsApp chats. Recommended limit: 400-600.
+                    </Hint>
+                  </div>
+                </Card>
+
+                {/* Submit button */}
+                <Button isDark={isDark} variant="primary" type="submit" disabled={saving} className="w-full">
+                  <Save size={18} aria-hidden="true" />
+                  {saving ? 'Saving changes...' : 'Save AI Configuration'}
+                </Button>
+              </div>
+            </form>
+          )
+        )}
+      </PageContainer>
     </AdminLayout>
   );
 };

@@ -12,7 +12,10 @@ import {
   CampaignAuditEntry,
   OutboundDashboardStats,
   OutboundLead,
+  OutboundLeadPage,
   OutboundLeadUpdate,
+  ManualLeadInput,
+  ManualLeadsResult,
   UploadResponse,
   WhatsAppTemplateList,
 } from '@/types/outbound';
@@ -84,12 +87,44 @@ export const uploadLeads = async (
   return res.data;
 };
 
+/** Add leads typed in by hand (max 500 per call). Same phone rules as file upload; duplicates are skipped. */
+export const MANUAL_LEADS_MAX = 500;
+export const addManualLeads = async (
+  tenantId: string,
+  campaignId: string,
+  leads: ManualLeadInput[]
+): Promise<ManualLeadsResult> => {
+  const res = await api.post(`/outbound/${tenantId}/campaigns/${campaignId}/leads/manual`, { leads });
+  return res.data;
+};
+
 export const listCampaignLeads = async (
   tenantId: string,
   campaignId: string,
   params?: { status?: string; search?: string; skip?: number; limit?: number }
 ): Promise<OutboundLead[]> => {
   const res = await api.get(`/outbound/${tenantId}/campaigns/${campaignId}/leads`, { params });
+  return res.data;
+};
+
+/** Max leads per page the /leads/page endpoint accepts. */
+export const LEADS_PAGE_MAX = 200;
+
+/**
+ * One page of a campaign's leads. The backend reads only this page from DynamoDB;
+ * pass the returned next_cursor to get the following page.
+ */
+export const listCampaignLeadsPage = async (
+  tenantId: string,
+  campaignId: string,
+  params: { limit?: number; cursor?: string | null; status?: string; search?: string } = {}
+): Promise<OutboundLeadPage> => {
+  const query: Record<string, string | number> = {};
+  if (params.limit) query.limit = Math.min(params.limit, LEADS_PAGE_MAX);
+  if (params.cursor) query.cursor = params.cursor;
+  if (params.status) query.status = params.status;
+  if (params.search?.trim()) query.search = params.search.trim();
+  const res = await api.get(`/outbound/${tenantId}/campaigns/${campaignId}/leads/page`, { params: query });
   return res.data;
 };
 

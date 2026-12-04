@@ -141,6 +141,32 @@ export interface OutboundLead {
   delivered_at?: string;
   read_at?: string;
   replied_at?: string;
+  /** Set by the paged leads endpoint for leads that have an AI conversation. */
+  conversation_id?: string | null;
+}
+
+export interface OutboundLeadPage {
+  items: OutboundLead[];
+  /** Pass back as `cursor` to get the next page; null when there are no more leads. */
+  next_cursor: string | null;
+}
+
+export interface ManualLeadInput {
+  name?: string;
+  phone: string;
+}
+
+export interface ManualLeadRejected {
+  name: string;
+  phone: string;
+  reason: string;
+}
+
+export interface ManualLeadsResult {
+  added: number;
+  invalid: ManualLeadRejected[];
+  duplicates: ManualLeadRejected[];
+  total_leads: number;
 }
 
 export interface OutboundLeadUpdate {

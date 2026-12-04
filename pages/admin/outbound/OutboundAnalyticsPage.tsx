@@ -195,7 +195,7 @@ export const OutboundAnalyticsPage: React.FC = () => {
               <StatsCard title="Tokens used" value={formatTokens(t.tokens_total)} icon={Coins}
                 description={`${formatTokens(t.tokens_input)} input · ${formatTokens(t.tokens_output)} output`} />
               <StatsCard title="Cached tokens" value={formatTokens(t.tokens_cache_read)} icon={Database}
-                description={p.prompt_caching_supported ? `${formatPercent(t.cache_hit_rate)} of input served from cache` : `Not supported by ${p.llm_model}`} />
+                description={p.prompt_caching_supported ? `${formatPercent(t.cache_hit_rate)} of input served from cache` : `Not supported by ${p.llm_model_name || p.llm_model}`} />
               <StatsCard title="Avg cost / conversation" value={formatINR(t.avg_cost_per_conversation_inr)} icon={Target}
                 description={`${formatINR(t.avg_cost_per_reply_inr)} per reply · ${formatTokens(Math.round(t.avg_tokens_per_reply))} tokens/reply`} />
               <StatsCard title="Conversations" value={t.conversations.toLocaleString()} icon={MessageSquare}
@@ -449,7 +449,7 @@ export const OutboundAnalyticsPage: React.FC = () => {
                   </Table>
                 </div>
                 <div className={cn('flex flex-col gap-2 text-xs leading-relaxed', tn.muted)}>
-                  <p className="m-0"><span className={cn('font-bold', tn.text)}>Model:</span> {p.llm_model} (replies) and {p.embedding_model} (knowledge search).</p>
+                  <p className="m-0"><span className={cn('font-bold', tn.text)}>Model:</span> {p.llm_model_name || p.llm_model} (replies) and {p.embedding_model} (knowledge search).</p>
                   <p className="m-0"><span className={cn('font-bold', tn.text)}>Prices:</span> {p.source}.</p>
                   <p className="m-0"><span className={cn('font-bold', tn.text)}>Exchange rate:</span> 1 USD = ₹{p.usd_inr_rate} (reference rate of {p.usd_inr_rate_date}).</p>
                   <p className="m-0"><span className={cn('font-bold', tn.text)}>Token counts</span> come from Bedrock's usage report on every call, so they match AWS billing.</p>

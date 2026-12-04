@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Save, Bot, ShieldAlert, CheckCircle2, Cpu } from 'lucide-react';
+import { ArrowLeft, Save, Bot, ShieldAlert, CheckCircle2, Cpu, Sparkles } from 'lucide-react';
 import { AdminLayout } from '../../../components/admin/AdminLayout';
 import { OutboundTabs } from '../../../components/admin/outbound/OutboundTabs';
 import { useAdminTheme } from '../../../contexts/AdminThemeContext';
 import { useAdminAuth } from '../../../contexts/AdminAuthContext';
-import { getAISettings, updateAISettings, OutboundAISettings } from '../../../services/outboundAIService';
+import {
+  getAISettings, updateAISettings, getAIModels, OutboundAISettings, AIModelCatalog,
+} from '../../../services/outboundAIService';
+import { AIModelPicker } from '../../../components/admin/outbound/AIModelPicker';
 import {
   PageContainer, PageHeader, Mark, Card, CardHeader, Field, Input, Textarea, Select, Button, Switch, Hint, tone,
 } from '../../../components/admin/ui/kit';
@@ -38,6 +41,18 @@ export const AISettingsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [models, setModels] = useState<AIModelCatalog | null>(null);
+  const [modelsError, setModelsError] = useState('');
+
+  const fetchModels = useCallback(async () => {
+    if (!clientId) return;
+    try {
+      setModels(await getAIModels(clientId));
+      setModelsError('');
+    } catch (e: any) {
+      setModelsError(e?.response?.data?.detail || 'Could not load the AI model list');
+    }
+  }, [clientId]);
 
   const fetchSettings = useCallback(async () => {
     if (!clientId) return;
@@ -58,7 +73,8 @@ export const AISettingsPage: React.FC = () => {
 
   useEffect(() => {
     fetchSettings();
-  }, [fetchSettings]);
+    fetchModels();
+  }, [fetchSettings, fetchModels]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,6 +85,7 @@ export const AISettingsPage: React.FC = () => {
     try {
       await updateAISettings(clientId, settings);
       setSuccess('Outbound AI settings updated successfully!');
+      fetchModels(); // refresh which model is "In use"
       setTimeout(() => setSuccess(''), 4000);
     } catch (e: any) {
       setError(e?.response?.data?.detail || 'Failed to update AI settings');
@@ -262,6 +279,30 @@ export const AISettingsPage: React.FC = () => {
                       placeholder={INSTRUCTIONS_PLACEHOLDER}
                     />
                   </Field>
+                </Card>
+
+                <Card isDark={isDark}>
+                  <CardHeader
+                    isDark={isDark}
+                    title={<span className="flex items-center gap-2"><Sparkles size={18} aria-hidden="true" /> AI model</span>}
+                    help="The model that writes your WhatsApp replies. Compare price and strengths, pick one and save. It applies to new replies right away; past costs stay as they were."
+                  />
+                  {models ? (
+                    <AIModelPicker
+                      isDark={isDark}
+                      catalog={models}
+                      value={settings.llm_model_id}
+                      onChange={(id) => handleChange('llm_model_id', id)}
+                      disabled={saving}
+                    />
+                  ) : modelsError ? (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <p className={cn('m-0 text-sm font-semibold', isDark ? 'text-red-300' : 'text-[#991B1B]')}>{modelsError}</p>
+                      <Button isDark={isDark} variant="secondary" className="min-h-[36px] text-[13px]" onClick={fetchModels}>Try again</Button>
+                    </div>
+                  ) : (
+                    <p className={cn('m-0 text-sm', t.muted)}>Loading models…</p>
+                  )}
                 </Card>
               </div>
 

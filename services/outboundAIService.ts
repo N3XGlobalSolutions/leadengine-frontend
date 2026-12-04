@@ -20,6 +20,38 @@ export interface OutboundAISettings {
   enable_scheduling: boolean;
   enable_product_search: boolean;
   enable_knowledge_search: boolean;
+  /** Bedrock model for WhatsApp replies; null = the system default. */
+  llm_model_id?: string | null;
+}
+
+/** One AI model the client can choose on the AI Settings page. */
+export interface AIModelOption {
+  id: string;
+  name: string;
+  provider: string;
+  badge: string;
+  summary: string;
+  good_for: string[];
+  watch_out: string;
+  speed: string;
+  is_default: boolean;
+  usd_per_1m: { input: number; output: number };
+  inr_per_1m: { input: number; output: number };
+  /** Estimated cost of 100 AI replies, in rupees. */
+  est_inr_per_100_replies: number;
+}
+
+export interface AIModelCatalog {
+  default_model_id: string;
+  /** The client's saved choice; null when they use the default. */
+  selected_model_id: string | null;
+  /** The model actually used for replies. */
+  effective_model_id: string;
+  models: AIModelOption[];
+  usd_inr_rate: number;
+  usd_inr_rate_date: string;
+  price_source: string;
+  estimate_basis: string;
 }
 
 export interface OutboundCalendarSettings {
@@ -129,6 +161,7 @@ export interface OutboundAIMessage {
 
 export interface PricingInfo {
   llm_model: string;
+  llm_model_name?: string;
   embedding_model: string;
   usd_per_1k: { input: number; output: number; cache_read: number; cache_write: number; embedding: number };
   inr_per_1k: { input: number; output: number; cache_read: number; cache_write: number; embedding: number };
@@ -231,6 +264,12 @@ export const getAISettings = async (tenantId: string): Promise<OutboundAISetting
 
 export const updateAISettings = async (tenantId: string, data: Partial<OutboundAISettings>): Promise<OutboundAISettings> => {
   const res = await api.post(`/outbound/ai/${tenantId}/settings/ai`, data);
+  return res.data;
+};
+
+/** AI models available for WhatsApp replies, with prices and what each is good for. */
+export const getAIModels = async (tenantId: string): Promise<AIModelCatalog> => {
+  const res = await api.get(`/outbound/ai/${tenantId}/settings/ai/models`);
   return res.data;
 };
 

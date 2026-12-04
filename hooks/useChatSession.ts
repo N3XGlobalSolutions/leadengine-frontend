@@ -117,6 +117,7 @@ const toProductCards = (products: ChatResponse['products']): ChatProductCard[] |
             title: p.title.trim(),
             description: (p.description || '').trim(),
             imageId: p.image_id || null,
+            price: typeof p.price === 'string' ? p.price.trim() : '',
         }));
     return cards.length > 0 ? cards : undefined;
 };

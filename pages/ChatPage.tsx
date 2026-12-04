@@ -244,20 +244,26 @@ const ChatInterface = ({ tenantId, config }: { tenantId: string; config: TenantC
                                                 />
                                             )}
                                             {showChips && (
-                                                <QuickReplies
-                                                    options={chips}
-                                                    selected={msg.selectedReply}
-                                                    disabled={!canAnswer}
-                                                    onSelect={(option) => handleQuickReply(msg.id, option)}
-                                                />
+                                                // Keep the chips clear of a product card row above them
+                                                <div className={msg.products?.length ? 'mt-2.5' : undefined}>
+                                                    <QuickReplies
+                                                        options={chips}
+                                                        selected={msg.selectedReply}
+                                                        disabled={!canAnswer}
+                                                        onSelect={(option) => handleQuickReply(msg.id, option)}
+                                                    />
+                                                </div>
                                             )}
                                             {showContactForm && (
-                                                <ContactFormCard
-                                                    defaultName={contact.name || undefined}
-                                                    defaultPhone={contact.phone || undefined}
-                                                    disabled={isLoading}
-                                                    onSubmit={handleSubmitContact}
-                                                />
+                                                // Keep the form clear of a product card row above it
+                                                <div className={msg.products?.length ? 'mt-2.5' : undefined}>
+                                                    <ContactFormCard
+                                                        defaultName={contact.name || undefined}
+                                                        defaultPhone={contact.phone || undefined}
+                                                        disabled={isLoading}
+                                                        onSubmit={handleSubmitContact}
+                                                    />
+                                                </div>
                                             )}
                                             {showBooking && (
                                                 <BookingPicker

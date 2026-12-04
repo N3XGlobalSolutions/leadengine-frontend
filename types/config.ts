@@ -11,18 +11,20 @@ export interface Question {
 
 /**
  * A product shown as a card in the website chat when a visitor asks about products.
- * Backend (snake_case): { product_id, title, description, image_id }. Max 10 per tenant.
+ * Backend (snake_case): { product_id, title, description, price, image_id }. Max 10 per tenant.
  */
 export interface ChatProduct {
     productId: string;          // 32 lowercase hex chars
     title: string;              // 1–80 chars
     description: string;        // ≤ 300 chars
+    price?: string;             // ≤ 40 chars, free text e.g. "₹4,500 / night"; '' = no price
     imageId?: string | null;    // "<32 hex>.<png|jpg|webp>" — see services/chatProductService.ts
 }
 
 export const MAX_CHAT_PRODUCTS = 10;
 export const CHAT_PRODUCT_TITLE_MAX = 80;
 export const CHAT_PRODUCT_DESCRIPTION_MAX = 300;
+export const CHAT_PRODUCT_PRICE_MAX = 40;
 
 export type TenantPlan = 'S1' | 'S2' | 'S3' | 'S3_MAX' | 'S3_MAPPING';
 

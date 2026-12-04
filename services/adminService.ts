@@ -1,6 +1,6 @@
 import { Client, DashboardStats, OnboardingData, CreateClientInput, TenantDocument, DashboardMetrics, DailyMetric, DashboardLead, SystemHealth, PlatformStats, AuditLog } from '@/types/admin';
 import { api } from './api';
-import { TenantConfig, ChatProduct, MAX_CHAT_PRODUCTS, CHAT_PRODUCT_TITLE_MAX, CHAT_PRODUCT_DESCRIPTION_MAX } from '@/types/config';
+import { TenantConfig, ChatProduct, MAX_CHAT_PRODUCTS, CHAT_PRODUCT_TITLE_MAX, CHAT_PRODUCT_DESCRIPTION_MAX, CHAT_PRODUCT_PRICE_MAX } from '@/types/config';
 import { chatService } from './chatService';
 
 // --- Chat products: backend `chat_products` (snake_case) <-> frontend `chatProducts` (camelCase) ---
@@ -8,6 +8,7 @@ interface BackendChatProduct {
     product_id: string;
     title: string;
     description: string;
+    price: string; // '' = no price
     image_id: string | null;
 }
 
@@ -19,6 +20,7 @@ const mapChatProductsFromBackend = (raw: unknown): ChatProduct[] => {
             productId: String(p.product_id ?? ''),
             title: typeof p.title === 'string' ? p.title : '',
             description: typeof p.description === 'string' ? p.description : '',
+            price: typeof p.price === 'string' ? p.price.trim() : '',
             imageId: typeof p.image_id === 'string' && p.image_id ? p.image_id : null,
         }))
         .filter((p) => p.productId);
@@ -37,6 +39,7 @@ const mapChatProductsToBackend = (products: ChatProduct[] | undefined): BackendC
             product_id: p.productId,
             title: p.title.trim().slice(0, CHAT_PRODUCT_TITLE_MAX),
             description: (p.description || '').trim().slice(0, CHAT_PRODUCT_DESCRIPTION_MAX),
+            price: (typeof p.price === 'string' ? p.price : '').trim().slice(0, CHAT_PRODUCT_PRICE_MAX),
             image_id: p.imageId || null,
         }));
 };

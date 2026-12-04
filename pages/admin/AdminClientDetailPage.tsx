@@ -10,7 +10,7 @@ import {
 import { Client, TenantDocument } from '../../types/admin';
 import {
     TenantConfig, Question, ChatProduct,
-    MAX_CHAT_PRODUCTS, CHAT_PRODUCT_TITLE_MAX, CHAT_PRODUCT_DESCRIPTION_MAX
+    MAX_CHAT_PRODUCTS, CHAT_PRODUCT_TITLE_MAX, CHAT_PRODUCT_DESCRIPTION_MAX, CHAT_PRODUCT_PRICE_MAX
 } from '../../types/config';
 import {
     getClientById, updateClient, deleteClient, toggleClientPause,
@@ -179,7 +179,7 @@ const ChatProductsEditor = ({
         if (readOnly || atLimit) return;
         const productId = newChatProductId();
         pendingFocus.current = productId;
-        onChange([...products, { productId, title: '', description: '', imageId: null }]);
+        onChange([...products, { productId, title: '', description: '', price: '', imageId: null }]);
     };
 
     const removeProduct = (productId: string) => {
@@ -240,6 +240,7 @@ const ChatProductsEditor = ({
                 const state = imageState[pid];
                 const uploading = state?.uploading ?? false;
                 const hasTitle = product.title.trim().length > 0;
+                const price = product.price ?? ''; // older drafts/configs may lack it
                 const serverSrc = product.imageId && !brokenImageIds[product.imageId]
                     ? getChatProductImageUrl(tenantId, product.imageId)
                     : null;
@@ -252,6 +253,8 @@ const ChatProductsEditor = ({
                     title: `chat-product-${pid}-title`,
                     titleCount: `chat-product-${pid}-title-count`,
                     titleNote: `chat-product-${pid}-title-note`,
+                    price: `chat-product-${pid}-price`,
+                    priceCount: `chat-product-${pid}-price-count`,
                     description: `chat-product-${pid}-description`,
                     descriptionCount: `chat-product-${pid}-description-count`,
                 };
@@ -409,6 +412,30 @@ const ChatProductsEditor = ({
                                             Add a title — products without one aren't saved or shown in the chat.
                                         </p>
                                     )}
+                                </div>
+                                <div>
+                                    <div className="flex items-end justify-between gap-2">
+                                        <label htmlFor={ids.price} className={labelClass}>
+                                            Price <span className={`font-normal ${muted}`}>(optional)</span>
+                                        </label>
+                                        <span
+                                            id={ids.priceCount}
+                                            className={`mb-1.5 text-xs tabular-nums ${price.length >= CHAT_PRODUCT_PRICE_MAX ? 'text-amber-500' : muted}`}
+                                        >
+                                            {price.length}/{CHAT_PRODUCT_PRICE_MAX}
+                                        </span>
+                                    </div>
+                                    <input
+                                        id={ids.price}
+                                        type="text"
+                                        value={price}
+                                        maxLength={CHAT_PRODUCT_PRICE_MAX}
+                                        aria-describedby={ids.priceCount}
+                                        onChange={(e) => updateProduct(pid, { price: e.target.value })}
+                                        placeholder="e.g. ₹4,500 / night"
+                                        className={inputClass}
+                                        disabled={readOnly}
+                                    />
                                 </div>
                                 <div>
                                     <div className="flex items-end justify-between gap-2">

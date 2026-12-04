@@ -37,6 +37,7 @@ export interface ChatProductCard {
   title: string;
   description: string;
   imageId?: string | null; // image served from /tenants/{tenantId}/chat-products/images/{imageId}
+  price?: string; // free text ("₹4,500 / night", "On request"); empty or missing = no price (cards saved before prices existed have none)
 }
 
 export interface ChatState {
@@ -66,6 +67,7 @@ export interface ChatResponse {
     title: string;
     description?: string;
     image_id?: string | null;
+    price?: string;                 // free text; empty or missing = no price
   }>;
 
   // S2-specific fields

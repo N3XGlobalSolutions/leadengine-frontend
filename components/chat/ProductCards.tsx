@@ -64,6 +64,11 @@ const ProductCards: React.FC<ProductCardsProps> = ({ tenantId, products, onSelec
                         <ProductImage tenantId={tenantId} product={product} />
                         <div className="px-1.5 pb-1 pt-2.5">
                             <h3 className="text-sm font-medium text-le-ink">{product.title}</h3>
+                            {product.price && (
+                                <p className="mt-0.5 truncate text-[13px] font-semibold text-le-link" title={product.price}>
+                                    {product.price}
+                                </p>
+                            )}
                             {product.description && (
                                 <p className="mt-0.5 line-clamp-3 text-xs leading-[1.4] text-le-muted">{product.description}</p>
                             )}

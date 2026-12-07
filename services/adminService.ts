@@ -624,7 +624,23 @@ export const deleteDocument = async (documentId: string, tenantId: string): Prom
     });
 };
 
-export const getOnboardingData = async (range: '7d' | '30d' = '7d'): Promise<OnboardingData[]> => {
+/**
+ * Short-lived signed link to a document's original file.
+ * 'inline' renders in the browser (PDF/TXT); 'attachment' downloads under the original filename.
+ * Errors propagate (404 when no original is stored) so callers can surface the backend `detail`.
+ */
+export const getDocumentFileUrl = async (documentId: string, disposition: 'inline' | 'attachment'): Promise<string> => {
+    const res = await api.get(`/documents/${documentId}/file-url`, {
+        params: { disposition }
+    });
+    const url = res.data?.url;
+    if (typeof url !== 'string' || !url) {
+        throw new Error('Document link was not returned');
+    }
+    return url;
+};
+
+export const getOnboardingData =async (range: '7d' | '30d' = '7d'): Promise<OnboardingData[]> => {
     return range === '7d' ? MOCK_ONBOARDING_DATA_7_DAYS : MOCK_ONBOARDING_DATA_30_DAYS;
 };
 

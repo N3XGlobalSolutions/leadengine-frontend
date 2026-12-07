@@ -5,7 +5,7 @@ import {
     Globe, Palette, MessageSquare, Bot, AlertTriangle, Check, X, LayoutDashboard,
     FileText, Upload, Wand2, HelpCircle, Key, Code, Copy, Sliders, Shield, RefreshCw, Plus, Megaphone,
     Cloud, CloudOff, Loader2, Eye, EyeOff, Lock, AlertCircle, CheckCircle, Brain,
-    Package, ImagePlus, ImageOff
+    Package, ImagePlus, ImageOff, Download
 } from 'lucide-react';
 import { Client, TenantDocument } from '../../types/admin';
 import {
@@ -14,7 +14,7 @@ import {
 } from '../../types/config';
 import {
     getClientById, updateClient, deleteClient, toggleClientPause,
-    getTenantDocuments, ingestDocument, deleteDocument, generateApiKey,
+    getTenantDocuments, ingestDocument, deleteDocument, getDocumentFileUrl, generateApiKey,
     getClientConversationCount, resetUserPassword
 } from '../../services/adminService';
 import { uploadChatProductImage, getChatProductImageUrl } from '../../services/chatProductService';
@@ -526,6 +526,9 @@ export const AdminClientDetailPage = () => {
     // File Upload State
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [uploading, setUploading] = useState(false);
+    // Document view/download: which document + action is currently fetching its signed link
+    const [docAction, setDocAction] = useState<{ id: string; kind: 'view' | 'download' } | null>(null);
+    const docActionInFlight = useRef(false); // synchronous double-click guard (state updates are async)
     const [showDowngradeModal, setShowDowngradeModal] = useState(false);
     const [pendingPlan, setPendingPlan] = useState<'S1' | 'S2' | 'S3' | 'S3_INTERNATIONAL' | 'S3_MAX' | 'S3_MAPPING' | null>(null);
 
@@ -882,6 +885,81 @@ export const AdminClientDetailPage = () => {
             setTimeout(() => setSuccessMessage(''), 3000);
         } catch (e) {
             setErrorMessage('Failed to delete document');
+        }
+    };
+
+    // Browsers can render PDF and plain text inline; anything else (e.g. DOCX) is download-only.
+    // Decided by filename extension, falling back to the stored document_type ("pdf", "txt", ...).
+    const isViewableDocument = (doc: TenantDocument): boolean => {
+        const match = /\.([a-z0-9]+)$/i.exec((doc.filename || '').trim());
+        const ext = (match ? match[1] : (doc.document_type || '')).toLowerCase().replace(/^\./, '');
+        return ext === 'pdf' || ext === 'txt';
+    };
+
+    // Prefer the backend's `detail` (e.g. 404 when no original file is stored) over the generic message
+    const getDocumentErrorMessage = (e: unknown, fallback: string): string => {
+        const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+        return typeof detail === 'string' && detail ? detail : fallback;
+    };
+
+    const handleViewDocument = async (doc: TenantDocument) => {
+        if (docActionInFlight.current) return;
+        docActionInFlight.current = true;
+        setDocAction({ id: doc.document_id, kind: 'view' });
+        setErrorMessage('');
+
+        const openBlankTab = () => {
+            const tab = window.open('', '_blank');
+            if (tab) tab.opener = null; // the file is served from another origin; don't hand it a reference to this page
+            return tab;
+        };
+
+        // Popup blockers reject window.open() once an await has passed, so the tab is opened
+        // synchronously inside the click and pointed at the signed link when it resolves.
+        const win = openBlankTab();
+
+        try {
+            const url = await getDocumentFileUrl(doc.document_id, 'inline');
+            // If the tab was blocked up front, try once more now that the link is ready
+            const target = win ?? openBlankTab();
+            if (!target) {
+                setErrorMessage('Your browser blocked the document tab. Please allow popups for this site and try again.');
+            } else if (!target.closed) {
+                // (a tab the user already closed while the link was loading is left alone)
+                target.location.href = url;
+            }
+        } catch (e) {
+            if (win && !win.closed) win.close();
+            setErrorMessage(getDocumentErrorMessage(e, 'Failed to open document'));
+        } finally {
+            docActionInFlight.current = false;
+            setDocAction(null);
+        }
+    };
+
+    const handleDownloadDocument = async (doc: TenantDocument) => {
+        if (docActionInFlight.current) return;
+        docActionInFlight.current = true;
+        setDocAction({ id: doc.document_id, kind: 'download' });
+        setErrorMessage('');
+
+        try {
+            const url = await getDocumentFileUrl(doc.document_id, 'attachment');
+            // The signed link responds with Content-Disposition: attachment, so following it saves the
+            // file under its original name and this page stays put. (The `download` attribute is
+            // ignored for cross-origin links, so it is not set.)
+            const link = document.createElement('a');
+            link.href = url;
+            link.rel = 'noopener';
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        } catch (e) {
+            setErrorMessage(getDocumentErrorMessage(e, 'Failed to download document'));
+        } finally {
+            docActionInFlight.current = false;
+            setDocAction(null);
         }
     };
 
@@ -1847,24 +1925,71 @@ export const AdminClientDetailPage = () => {
                                 {documents.length === 0 ? (
                                     <p className={`text-sm italic ${isDark ? 'text-slate-500' : 'text-gray-400'}`}>No documents uploaded yet.</p>
                                 ) : (
-                                    documents.map((doc) => (
-                                        <div key={doc.document_id} className={`flex items-center justify-between p-3 rounded-lg border ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-gray-50 border-gray-100'}`}>
-                                            <div className="flex items-center gap-3">
-                                                <FileText className="text-indigo-500" size={18} />
-                                                <div>
-                                                    <p className={`font-medium text-sm ${isDark ? 'text-white' : 'text-gray-900'}`}>{doc.filename}</p>
-                                                    <p className={`text-xs ${isDark ? 'text-slate-500' : 'text-gray-500'}`}>
-                                                        {new Date(doc.uploaded_at || '').toLocaleDateString()} • {doc.status}
-                                                    </p>
+                                    documents.map((doc) => {
+                                        // View/Download need the stored original (s3_key); View only for types a browser can render
+                                        const hasOriginalFile = !!doc.s3_key;
+                                        const canView = hasOriginalFile && isViewableDocument(doc);
+                                        const docBusy = docAction !== null;
+                                        const isViewing = docAction?.id === doc.document_id && docAction.kind === 'view';
+                                        const isDownloading = docAction?.id === doc.document_id && docAction.kind === 'download';
+                                        const docFileBtnClass = `p-2 rounded transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent ${isDark ? 'text-indigo-400 hover:bg-slate-800' : 'text-indigo-600 hover:bg-indigo-50'}`;
+                                        return (
+                                            <div key={doc.document_id} className={`flex items-center justify-between gap-3 p-3 rounded-lg border ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-gray-50 border-gray-100'}`}>
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <FileText className="text-indigo-500 shrink-0" size={18} />
+                                                    <div className="min-w-0">
+                                                        {canView ? (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleViewDocument(doc)}
+                                                                disabled={docBusy}
+                                                                title={doc.filename}
+                                                                className={`block max-w-full truncate text-left font-medium text-sm hover:underline focus:outline-none focus-visible:underline disabled:cursor-not-allowed disabled:no-underline ${isDark ? 'text-white' : 'text-gray-900'}`}
+                                                            >
+                                                                {doc.filename}
+                                                            </button>
+                                                        ) : (
+                                                            <p title={doc.filename} className={`font-medium text-sm truncate ${isDark ? 'text-white' : 'text-gray-900'}`}>{doc.filename}</p>
+                                                        )}
+                                                        <p className={`text-xs truncate ${isDark ? 'text-slate-500' : 'text-gray-500'}`}>
+                                                            {new Date(doc.uploaded_at || '').toLocaleDateString()} • {doc.status}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    {canView && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleViewDocument(doc)}
+                                                            disabled={docBusy}
+                                                            title="View document"
+                                                            aria-label={`View ${doc.filename}`}
+                                                            className={docFileBtnClass}
+                                                        >
+                                                            {isViewing ? <Loader2 size={16} className="animate-spin" /> : <Eye size={16} />}
+                                                        </button>
+                                                    )}
+                                                    {hasOriginalFile && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDownloadDocument(doc)}
+                                                            disabled={docBusy}
+                                                            title="Download document"
+                                                            aria-label={`Download ${doc.filename}`}
+                                                            className={docFileBtnClass}
+                                                        >
+                                                            {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                                                        </button>
+                                                    )}
+                                                    {!isOperator && (
+                                                        <button onClick={() => handleDeleteDocument(doc.document_id)} className="p-2 text-red-500 hover:bg-red-50 rounded">
+                                                            <Trash2 size={16} />
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
-                                            {!isOperator && (
-                                                <button onClick={() => handleDeleteDocument(doc.document_id)} className="p-2 text-red-500 hover:bg-red-50 rounded">
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            )}
-                                        </div>
-                                    ))
+                                        );
+                                    })
                                 )}
                             </div>
 

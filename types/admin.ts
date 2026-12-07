@@ -49,6 +49,7 @@ export interface TenantDocument {
     status: string;
     uploaded_at?: string;
     document_type?: string;
+    s3_key?: string; // present only when the original file is stored (viewable/downloadable)
 }
 
 export interface DashboardMetrics {
